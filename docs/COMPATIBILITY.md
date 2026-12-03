@@ -32,7 +32,9 @@ Results:
 | MC | Loader | Backend | Result | Date | Notes |
 |---|---|---|---|---|---|
 | 26.3 | Vanilla | A | OK | 2026-12-03 | Apple M4, macOS 27.0, Temurin 25.0.5.1. Launched from the app with a Microsoft account. Created a single-player world, played, saved and quit (exit 0). The game picks OpenGL itself (`4.1 Metal - 91.7`), although it found a Vulkan device. |
-| 1.21.11 | Vanilla | A | OK | 2026-12-03 | Apple M4, macOS 27.0, Temurin 21.0.13.1, Mojang's LWJGL 3.3.3 natives. Launched from the app. Created a new single-player world, joined, saved and quit (exit 0). Opening the 26.3 world failed, as expected for a downgrade (see KNOWN_ISSUES). |
+| 1.21.11 | Vanilla | A | OK | 2026-12-03 | Apple M4, macOS 27.0, Temurin 21.0.13.1, Mojang's LWJGL 3.3.3 natives. Launched from the app. Created a new single-player world, joined, saved and quit (exit 0). Opening the 26.3 world failed, as expected for a downgrade (see KNOWN_ISSUES). A second short run on A (same world) also exited 0. |
+| 1.21.11 | Vanilla | B | OK (short run) | 2026-12-03 | Apple M4, macOS 27.0, Temurin 21.0.13.1, LWJGL 3.3.3 with our GLFW 3.5.1 (patches/glfw) and Mesa's libGL. Launched from the app with Settings → Renderer on the GL layer. The log shows `[VXGL] Presenting Mesa EGL 1.5 (surfaceless) through Metal on Apple M4` at 1708×960. Title screen at 5 s, existing world joined at 14 s, saved and quit at 38 s (exit 0); 69 log events, all INFO. Only a short run: the 30-minute memory run in M2's exit check is still to do. |
+| 26.3 | Vanilla | B | n/a yet | 2026-12-03 | 26.x opens its window with SDL3 (LWJGL 3.4.3, no lwjgl-glfw). The layer only patches GLFW so far, and the launcher refuses this combination with a message. |
 
 ## Conformance scenes (vxgl-conformance)
 
@@ -56,3 +58,13 @@ Apple M4, macOS 27.0, 2026-12-03. B = Mesa `d6cc2dc2e495` + patches/mesa. Logs a
 | subgroup | SKIP (needs 4.3) | PASS (8 subgroups) | | |  |
 | shared_memory | SKIP (needs 4.3) | PASS (32 KB max; 36 KB rejected) | | |  |
 | frames | PASS: 600 at 1080p, 0.84 ms, 104.2 → 104.2 MB | PASS: 600 at 1080p, 1.18 ms, 291.5 → 291.8 MB | | |  |
+
+## Window and LWJGL tests (M2)
+
+Apple M4, macOS 27.0, 2026-12-03. Logs are in `build/logs/glfw/` and `build/logs/lwjgl/`.
+
+| Test | A (stock GLFW / Apple GL) | B (patched GLFW, Zink-KK, Metal presenter) | Notes |
+|---|---|---|---|
+| `scripts/test-glfw.sh`: GL 3.2 core forward-compatible window, triangle, resize 854×480 → 1280×720 points, pixel checks | ok, 0 GL errors | ok, 0 GL errors; GL 4.6 core; the pbuffer follows the resize (1708×960 → 2560×1440 pixels) | Screenshot: `build/screenshots/glfw-vxgl.png` |
+| Uncapped frame time at 2560×1440 (clear + triangle) | 1.2–2.7 ms | 16.1–16.4 ms | B's cost is the read-back and copy in the presenter (KNOWN_ISSUES) |
+| `scripts/test-lwjgl.sh`: 1.21.11's LWJGL 3.3.3 on Temurin 21, `GL.createCapabilities()` | ok, Apple M4 | ok: GL 4.6 core, `OpenGL43` and `OpenGL46` true, 0 GL errors | No game code, no account |

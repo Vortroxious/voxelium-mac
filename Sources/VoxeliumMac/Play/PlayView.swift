@@ -24,7 +24,8 @@ struct PlayView: View {
                     PageHeader("Play") { accountPill }
                     banners
                     if let last {
-                        LastPlayedCard(version: last, counts: counts[last.id], memoryMB: model.settings.maxMemoryMB, flow: flow)
+                        LastPlayedCard(version: last, counts: counts[last.id], memoryMB: model.settings.maxMemoryMB,
+                                       renderer: model.settings.glBackend, flow: flow)
                         HStack {
                             SectionLabel("Installed · \(installed.count)")
                             Spacer()
@@ -125,6 +126,8 @@ struct LastPlayedCard: View {
     let version: InstalledVersion
     let counts: PlayView.VersionCounts?
     let memoryMB: Int
+    /// Settings → Renderer, shown so it's clear what Play will use.
+    let renderer: GLBackend
     @ObservedObject var flow: LaunchFlow
 
     var body: some View {
@@ -141,6 +144,7 @@ struct LastPlayedCard: View {
                 if let mods = counts?.mods { InfoChip(text: plural(mods, "mod")) }
                 if let worlds = counts?.worlds { InfoChip(text: plural(worlds, "world")) }
                 InfoChip(text: memoryMB % 1024 == 0 ? "\(memoryMB / 1024) GB memory" : "\(memoryMB) MB memory")
+                InfoChip(text: renderer.shortName)
             }
             .padding(.top, 4).padding(.bottom, 8)
             HStack(spacing: 10) {

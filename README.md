@@ -2,7 +2,7 @@
 
 A Minecraft: Java Edition launcher for macOS (Apple Silicon first, Intel second). It has its own OpenGL layer, VXGL, so Iris and OptiFine shader packs can use OpenGL 4.3+ features (compute shaders, SSBOs) that Apple's OpenGL 4.1 lacks.
 
-**Status:** M1. The launcher installs and launches vanilla Minecraft on Apple's OpenGL, with the Voxelium for iOS design. The GL layer comes in M2. Read [PLAN.md](PLAN.md) and [docs/RESEARCH_TRANSLATION_LAYERS.md](docs/RESEARCH_TRANSLATION_LAYERS.md). The living docs are [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+**Status:** M2 in progress. The launcher installs and launches vanilla Minecraft with the Voxelium for iOS design, on Apple's OpenGL 4.1 or, for versions up to 1.21.11, on the GL layer (OpenGL 4.6 through Zink on Metal; Settings → Renderer). Read [PLAN.md](PLAN.md) and [docs/RESEARCH_TRANSLATION_LAYERS.md](docs/RESEARCH_TRANSLATION_LAYERS.md). The living docs are [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 This folder is an APFS disk image on the SanDisk drive. To mount it:
 
@@ -30,5 +30,8 @@ bash scripts/vxl.sh launch 26.3
 - `run-app.sh` builds `build/app/Voxelium.app` and runs it with its data in `game/`.
 - `vxl.sh` is the command-line launcher. Its commands include `list-versions`, `install <id> [--mirror DIR]`, `java`, `login`, `whoami` and `launch <id> [--dry-run]`.
 - `build-mesa.sh` and `test-layer.sh` build Mesa (Zink + KosmicKrisp) and run the GL conformance test.
+- `build-glfw.sh` builds the patched GLFW 3.5.1 (`patches/glfw/`); `package-layer.sh` puts it and Mesa together in `build/vxgl/`, which `build-app.sh` copies into the app.
+- `test-glfw.sh` opens a window through the patched GLFW on both paths; `test-lwjgl.sh` does the same through Minecraft 1.21.11's LWJGL (needs a JDK for `javac`).
+- `vxl.sh launch <id> --backend zink-kosmickrisp` launches on the GL layer from the command line.
 
 Not affiliated with Mojang or Microsoft. Game files are downloaded from Mojang and never redistributed.

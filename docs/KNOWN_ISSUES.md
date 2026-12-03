@@ -1,6 +1,6 @@
 # Known issues
 
-Living list. Each entry says what fails, why, and what to do instead. Seeded on 2026-12-03 from research; updated at M0 and M1.
+Living list. Each entry says what fails, why, and what to do instead. Seeded on 2026-12-03 from research; updated at M0, M1 and M2.
 
 ## Hardware and platform limits (no layer can fix these)
 - **32 KB threadgroup memory on Apple GPUs.** Photon's sky pass needs 36,860 bytes and fails on Macs and iPhones whatever the API. The conformance app confirms the 32 KB limit on backend B: a 36 KB program is rejected. Subgroups now work on backend B (8 subgroups), so Photon's smaller subgroup path may be taken on the Mac; that is to be checked at M4. *Instead:* use another pack.
@@ -19,6 +19,14 @@ Living list. Each entry says what fails, why, and what to do instead. Seeded on 
 - **The first context takes about 3.4 s** while Mesa's and Metal's shader caches are cold; later contexts take about 0.2 s.
 - **Frames must be throttled.** With nothing waiting on the GPU, Zink queued 3.7 GB of work by frame 3000 (Voxelium, on this M4). VXGL will keep at most 2 frames in flight; the `frames` scene already does.
 - **Mesa shader-cache crash** (Voxelium): a cache entry made in 4.6-override mode, then reused by a 2.1 context, crashed `glLinkProgram`. One cache directory per GL mode, as the conformance app already uses.
+
+## Backend B in the game (M2, 2026-12-03)
+- **Frames are copied on the CPU.** The patched GLFW reads each frame back from Zink and copies it into a Metal buffer before drawing it into the window (`vxgl_present.m`). At 2560×1440 this takes about 16 ms a frame, so the game tops out near 60 fps there, against 1–3 ms per frame on Apple GL for the same test. Smaller windows cost less. *Plan:* the IOSurface zero-copy presenter (M5).
+- **Minecraft 26.x can't use the layer yet.** It makes its window with SDL3 instead of GLFW, and only GLFW is patched. Play shows a message asking for Apple OpenGL 4.1. *Plan:* a patched SDL3, as on iOS.
+- **The renderer is chosen for all versions at once** (Settings → Renderer). The Play card shows it. A per-version choice is planned with the per-version settings.
+- **Not yet measured in a long session.** The first in-game run lasted 38 s (world joined, saved, exit 0). M2's exit check needs 30 minutes with flat memory.
+- **Mesa's link warnings appear in the game log** (`Could not find vertex shader attribute…`, `Output of vertex shader … not read`). Minecraft logs every program's info log, and Mesa is more talkative than Apple. They are harmless.
+- **The first start after a Mesa update is slower** while Zink fills its shader cache (`<data>/cache/mesa-shader-cache/zink-kosmickrisp`).
 
 ## Launcher (M1, 2026-12-03)
 - **Development builds lose the Keychain sign-in after each rebuild.** `build-app.sh` signs ad hoc, so every build has a new code identity, and the Keychain item the previous build saved can't be read without a prompt. Seen on the second build: the app showed "signed out". *Instead:* sign in again, or allow access when macOS asks. M5's Developer ID signing gives builds a stable identity. `vxl` is another program and gets its own prompt.

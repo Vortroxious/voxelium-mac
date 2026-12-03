@@ -1,6 +1,6 @@
 # PLAN: a Minecraft: Java Edition launcher for macOS with its own GL layer
 
-Status: **approved 2026-12-03. M0 and M1 done** (M1 minus the side-by-side iOS screenshots) (see docs/ENGINEERING_LOG.md).
+Status: **approved 2026-12-03. M0 and M1 done** (M1 minus the side-by-side iOS screenshots). **M2 in progress:** vanilla 1.21.11 reaches a world on backend B; the 30-minute run, 26.3 (SDL3) and the faster presenter are still to do (see docs/ENGINEERING_LOG.md).
 Written 2026-12-03 on an Apple M4 (16 GB) running macOS 27.0, with Xcode 27.2 and Swift 6.4.2.
 The research behind it is in [docs/RESEARCH_TRANSLATION_LAYERS.md](docs/RESEARCH_TRANSLATION_LAYERS.md).
 
@@ -99,7 +99,7 @@ Voxelium for iOS 2.5 has dark slate surfaces with one accent colour, light and d
 | iOS screen (`App/Voxelium/…`) | macOS | Differences |
 |---|---|---|
 | Tab bar: Play, Install, Accounts, Controls, Settings | Sidebar: Play, Install, Accounts, Settings (done, M1) | No Controls: keyboard and mouse. Drawn in the accent colours. Go ⌘1–⌘4 |
-| `Play/PlayView`, `LaunchFlow` | Same: last-played card, installed versions, launch (done, M1) | No JIT banner. A Stop button while the game runs. Renderer badge comes with M2 |
+| `Play/PlayView`, `LaunchFlow` | Same: last-played card, installed versions, launch (done, M1) | No JIT banner. A Stop button while the game runs. A renderer chip on the last-played card (M2) |
 | `Install/InstallView`, `InstallVersionSheet` | Same | Sheet becomes a window-modal sheet |
 | `Version/VersionView`, `ContentLibraryView`, `WorldsView` | Same: mods, resource packs, shader packs, worlds, per-version settings | Adds a renderer and JVM-args section per instance |
 | `ModrinthBrowseView`, `CurseForgeBrowseView`, `ModpackBrowseView` | Same | Wider grid on large windows |

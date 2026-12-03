@@ -100,3 +100,23 @@
 - **1.21.11 on Apple GL 4.1 works too:** Temurin 21 with Mojang's LWJGL 3.3.3 natives. The user made a new world, joined it, saved and quit (exit 0). The 26.3 world in the shared vanilla folder doesn't open in 1.21.11 (a downgrade; KNOWN_ISSUES).
 
 **M1 exit check: met**, apart from the side-by-side screenshots with the iOS app. Vanilla 1.21.11 and 26.3 reach a world with a real account, logs work and `swift test` passes. The Mac screenshots are in `build/screenshots/`.
+
+## 2026-12-03: M2 (the layer runs vanilla 1.21.11), first part
+
+- **Window and context: a patched GLFW 3.5.1** (newest release, 2026-07-31), not a GLFW replacement. Minecraft up to 1.21.x opens its window through LWJGL's GLFW binding. LWJGL loads any GLFW named by `-Dorg.lwjgl.glfw.libname`, and any GL by `-Dorg.lwjgl.opengl.libname`.
+  - GLFW 3.5 already supports Mesa's surfaceless EGL platform with a pbuffer as the window surface; on Cocoa it only offered ANGLE.
+  - `patches/glfw/0001` is gated on `VXGL_EGL_LIBRARY`. When set: Mesa's libEGL is loaded from that path, Cocoa uses `EGL_PLATFORM_SURFACELESS_MESA`, a native-API context request becomes EGL, and the view gets a `CAMetalLayer`.
+  - The new `src/vxgl_present.m` (adapted from Voxelium for iOS, `VXGLFW.m`) presents at `glfwSwapBuffers`: the pbuffer is read into one of two pixel-pack buffers with a fence; the previous frame's buffer is waited for, mapped, copied into one of three shared Metal buffers and drawn into the layer. At most two frames are queued. When the framebuffer size changes, the pbuffer is replaced and made current. `glfwSwapInterval` maps to `displaySyncEnabled`.
+  - Unset, the library behaves like stock GLFW (the `stock` runs of both tests).
+  - `scripts/build-glfw.sh` compiles GLFW's Cocoa source list with Apple's clang (no CMake in the workspace). It exports every one of the 133 functions in Mojang's LWJGL 3.3.3 `libglfw.dylib`; the only names LWJGL's classes have and ours lack are other platforms' (Win32, X11, Wayland, GLX, WGL).
+- **Launcher:** `GLBackend.zinkKosmicKrisp` adds the two LWJGL library paths and the environment (`VXGL_EGL_LIBRARY`, Zink on KosmicKrisp, GL 4.6 / GLSL 460 override, a Mesa shader cache per backend). `GLLayer` finds the layer in `VXGL_LAYER_DIR` or the app's `Contents/Frameworks/vxgl`. Versions without `lwjgl-glfw` (26.x, SDL3) are refused on the layer. Settings → Renderer chooses the backend; the Play card shows it; `vxl launch --backend`. 133 tests pass (8 new).
+- **Temurin's `java` has `com.apple.security.cs.disable-library-validation`**, so it loads the ad-hoc signed layer.
+
+### Results (2026-12-03, Apple M4, macOS 27.0)
+
+- `scripts/test-glfw.sh`: both paths pass. On the layer: GL 4.6 core on `zink Vulkan 1.4(Apple M4 (MESA_KOSMICKRISP))`, resize from 1708×960 to 2560×1440 pixels, pixel checks, 0 GL errors, and the frame visibly in the window (`build/screenshots/glfw-vxgl.png`).
+- **Cost of the read-back presenter:** uncapped, 16.1–16.4 ms a frame at 2560×1440, against 1.2–2.7 ms on Apple GL. That is about 60 fps at most at that size. Zero-copy (IOSurface) stays in M5.
+- `scripts/test-lwjgl.sh` (1.21.11's LWJGL 3.3.3 on Temurin 21, no game): on the layer, `GL.createCapabilities()` gives GL 4.6 core with `OpenGL43` and `OpenGL46`, 0 GL errors.
+- **Vanilla 1.21.11 on backend B, from the app, with the user's account:** `[VXGL] Presenting Mesa EGL 1.5 (surfaceless) through Metal on Apple M4`, title screen at 5 s, world joined at 14 s, saved and quit at 38 s, exit 0, no warnings or errors from the game. The user's first try ran on Apple GL because the renderer setting was still on Apple GL; the Play card now shows the renderer.
+
+**M2 exit check: not met yet.** Still to do: the 30-minute run with flat memory, 26.3 through a patched SDL3, and the conformance scenes through the game's own window path.
