@@ -63,6 +63,30 @@ public enum DownloadOutcome: Sendable, Equatable {
     /// The file was already present and passed verification.
     case alreadyValid
     case downloaded(attempts: Int)
+    /// Copied from a `LocalMirror` after its hash matched.
+    case copiedFromMirror
+}
+
+/// Another launcher's game folder to copy verified files from before using the
+/// network (`minecraft/` of Voxelium for iOS or the official launcher). Only items
+/// with a SHA-1 are taken, and only when the copy matches it, so a mirror can never
+/// put an unverified file in place.
+public struct LocalMirror: Sendable, Equatable {
+    /// The folder that corresponds to `destinationRoot`, e.g. `…/gamedata/minecraft`.
+    public let sourceRoot: URL
+    /// Usually `AppPaths.gameDir`.
+    public let destinationRoot: URL
+    public init(sourceRoot: URL, destinationRoot: URL) {
+        self.sourceRoot = sourceRoot
+        self.destinationRoot = destinationRoot
+    }
+
+    func candidate(for destination: URL) -> URL? {
+        let root = destinationRoot.standardizedFileURL.path + "/"
+        let dest = destination.standardizedFileURL.path
+        guard dest.hasPrefix(root) else { return nil }
+        return sourceRoot.appendingPathComponent(String(dest.dropFirst(root.count)))
+    }
 }
 
 public struct RetryPolicy: Sendable {
@@ -100,6 +124,7 @@ public struct DownloadProgress: Sendable, Equatable {
 public struct DownloadManager: Sendable {
     public let transport: HTTPTransport
     public let retry: RetryPolicy
+    public var mirrors: [LocalMirror] = []
     let sleep: @Sendable (Duration) async throws -> Void
     let log: Logger
 
@@ -122,6 +147,7 @@ public struct DownloadManager: Sendable {
         if existing != .missing {
             log.warning("download", "Existing file is invalid (\(existing)), re-downloading: \(item.destination.lastPathComponent)")
         }
+        if try copyFromMirror(item) { return .copiedFromMirror }
 
         var lastError: DownloadError = .transport("not attempted", item.url)
         for attempt in 1...retry.maxAttempts {
@@ -142,6 +168,24 @@ public struct DownloadManager: Sendable {
             if attempt < retry.maxAttempts { try await sleep(retry.delay(afterAttempt: attempt)) }
         }
         throw DownloadError.exhausted(attempts: retry.maxAttempts, last: lastError.description, item.url)
+    }
+
+    private func copyFromMirror(_ item: DownloadItem) throws -> Bool {
+        guard item.sha1 != nil else { return false }
+        let fm = FileManager.default
+        for m in mirrors {
+            guard let src = m.candidate(for: item.destination),
+                  FileHash.verify(src, sha1: item.sha1, size: item.size) == .valid else { continue }
+            try fm.createDirectory(at: item.destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let tmp = item.destination.deletingLastPathComponent().appendingPathComponent(".mirror-\(UUID().uuidString)")
+            try fm.copyItem(at: src, to: tmp)
+            // Checked again after the copy: the mirror is another program's folder.
+            guard FileHash.verify(tmp, sha1: item.sha1, size: item.size) == .valid else { try? fm.removeItem(at: tmp); continue }
+            if fm.fileExists(atPath: item.destination.path) { _ = try fm.replaceItemAt(item.destination, withItemAt: tmp) }
+            else { try fm.moveItem(at: tmp, to: item.destination) }
+            return true
+        }
+        return false
     }
 
     private func attemptOnce(_ item: DownloadItem) async throws {

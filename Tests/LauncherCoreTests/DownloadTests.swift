@@ -151,4 +151,28 @@ final class Counter: @unchecked Sendable {
     private var v = 0
     func set(_ n: Int) { lock.withLock { v = max(v, n) } }
     var value: Int { lock.withLock { v } }
+
+    @Test func mirrorCopiesOnlyVerifiedFiles() async throws {
+        let tmp = try TempDir()
+        let src = tmp.url.appendingPathComponent("other/minecraft")
+        let dst = tmp.url.appendingPathComponent("mine/minecraft")
+        try FileManager.default.createDirectory(at: src.appendingPathComponent("libraries/a"), withIntermediateDirectories: true)
+        let good = Data("good".utf8), bad = Data("tampered".utf8)
+        try good.write(to: src.appendingPathComponent("libraries/a/good.jar"))
+        try bad.write(to: src.appendingPathComponent("libraries/a/bad.jar"))
+        let transport = MockTransport()
+        var dm = DownloadManager(transport: transport, retry: RetryPolicy(maxAttempts: 1), sleep: { _ in })
+        dm.mirrors = [LocalMirror(sourceRoot: src, destinationRoot: dst)]
+
+        let u1 = URL(string: "https://example.invalid/good.jar")!
+        let o1 = try await dm.ensure(DownloadItem(url: u1, destination: dst.appendingPathComponent("libraries/a/good.jar"), sha1: FileHash.sha1(of: good), size: 4))
+        #expect(o1 == .copiedFromMirror && transport.requestCount(u1) == 0)
+
+        // The mirror's copy does not match: it comes from the network instead.
+        let u2 = URL(string: "https://example.invalid/bad.jar")!
+        transport.enqueue(u2, .ok(good))
+        let o2 = try await dm.ensure(DownloadItem(url: u2, destination: dst.appendingPathComponent("libraries/a/bad.jar"), sha1: FileHash.sha1(of: good), size: 4))
+        #expect(o2 == .downloaded(attempts: 1))
+        #expect(try Data(contentsOf: dst.appendingPathComponent("libraries/a/bad.jar")) == good)
+    }
 }

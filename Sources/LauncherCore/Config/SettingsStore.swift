@@ -19,7 +19,7 @@ public struct LauncherSettings: Codable, Sendable, Equatable {
 
     public static let renderScaleRange: ClosedRange<Double> = 0.25...1.0
 
-    public init(selectedVersion: String? = nil, playerName: String = "Player", maxMemoryMB: Int = 2048, showSnapshots: Bool = false, downloadConcurrency: Int = 8, renderScale: Double = 0.5, useMicrosoftAccount: Bool = true, largeInterface: Bool = true) {
+    public init(selectedVersion: String? = nil, playerName: String = "Player", maxMemoryMB: Int = 4096, showSnapshots: Bool = false, downloadConcurrency: Int = 8, renderScale: Double = 0.5, useMicrosoftAccount: Bool = true, largeInterface: Bool = true) {
         self.selectedVersion = selectedVersion
         self.playerName = playerName
         self.maxMemoryMB = maxMemoryMB
