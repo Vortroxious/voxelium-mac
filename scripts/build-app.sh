@@ -16,8 +16,11 @@ cp "$WS/Resources/THIRD_PARTY_NOTICES.txt" "$WS/LICENSE" "$APP/Contents/Resource
 # The GL layer (backend B), when Mesa is built: patched GLFW + Mesa, signed already.
 if [ -f "$BUILD/mesa/kosmickrisp/libEGL_mesa.dylib" ]; then
   LAYER="$("$WS/scripts/package-layer.sh")"
-  mkdir -p "$APP/Contents/Frameworks"
-  cp -R "$LAYER" "$APP/Contents/Frameworks/vxgl"
+  # Only code goes in Frameworks (codesign refuses other files there); the
+  # licences go to Resources.
+  mkdir -p "$APP/Contents/Frameworks/vxgl"
+  cp "$LAYER"/*.dylib "$APP/Contents/Frameworks/vxgl/"
+  cp -R "$LAYER/LICENSES" "$APP/Contents/Resources/vxgl-licenses"
 fi
 # The user's own Azure app ID, when Mojang has approved it (git-ignored).
 [ -f "$WS/.oauth_client_id.txt" ] && cp "$WS/.oauth_client_id.txt" "$APP/Contents/Resources/microsoft-client-id.txt"
