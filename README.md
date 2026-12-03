@@ -32,6 +32,7 @@ bash scripts/vxl.sh launch 26.3
 - `build-mesa.sh` and `test-layer.sh` build Mesa (Zink + KosmicKrisp) and run the GL conformance test.
 - `build-glfw.sh` builds the patched GLFW 3.5.1 (`patches/glfw/`); `package-layer.sh` puts it and Mesa together in `build/vxgl/`, which `build-app.sh` copies into the app.
 - `test-glfw.sh` opens a window through the patched GLFW on both paths; `test-lwjgl.sh` does the same through Minecraft 1.21.11's LWJGL (needs a JDK for `javac`).
+- `watch-game.sh` logs a running Minecraft's memory (footprint, resident, GPU) every 30 s to `build/logs/memory/` and prints whether it still grows after the first 5 minutes. Start it, then press Play.
 - `vxl.sh launch <id> --backend zink-kosmickrisp` launches on the GL layer from the command line.
 
 Not affiliated with Mojang or Microsoft. Game files are downloaded from Mojang and never redistributed.

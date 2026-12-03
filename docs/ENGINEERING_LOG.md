@@ -119,4 +119,4 @@
 - `scripts/test-lwjgl.sh` (1.21.11's LWJGL 3.3.3 on Temurin 21, no game): on the layer, `GL.createCapabilities()` gives GL 4.6 core with `OpenGL43` and `OpenGL46`, 0 GL errors.
 - **Vanilla 1.21.11 on backend B, from the app, with the user's account:** `[VXGL] Presenting Mesa EGL 1.5 (surfaceless) through Metal on Apple M4`, title screen at 5 s, world joined at 14 s, saved and quit at 38 s, exit 0, no warnings or errors from the game. The user's first try ran on Apple GL because the renderer setting was still on Apple GL; the Play card now shows the renderer.
 
-**M2 exit check: not met yet.** Still to do: the 30-minute run with flat memory, 26.3 through a patched SDL3, and the conformance scenes through the game's own window path.
+**M2 exit check: not met yet.** Still to do: the 30-minute run with flat memory (the logger, `scripts/watch-game.sh`, is ready; it needs a real 30-minute session by the user), 26.3 through a patched SDL3, and the conformance scenes through the game's own window path.

@@ -24,7 +24,7 @@ Living list. Each entry says what fails, why, and what to do instead. Seeded on 
 - **Frames are copied on the CPU.** The patched GLFW reads each frame back from Zink and copies it into a Metal buffer before drawing it into the window (`vxgl_present.m`). At 2560×1440 this takes about 16 ms a frame, so the game tops out near 60 fps there, against 1–3 ms per frame on Apple GL for the same test. Smaller windows cost less. *Plan:* the IOSurface zero-copy presenter (M5).
 - **Minecraft 26.x can't use the layer yet.** It makes its window with SDL3 instead of GLFW, and only GLFW is patched. Play shows a message asking for Apple OpenGL 4.1. *Plan:* a patched SDL3, as on iOS.
 - **The renderer is chosen for all versions at once** (Settings → Renderer). The Play card shows it. A per-version choice is planned with the per-version settings.
-- **Not yet measured in a long session.** The first in-game run lasted 38 s (world joined, saved, exit 0). M2's exit check needs 30 minutes with flat memory.
+- **Not yet measured in a long session.** The first in-game run lasted 38 s (world joined, saved, exit 0). M2's exit check needs 30 minutes with flat memory. To measure it, run `bash scripts/watch-game.sh`, press Play on 1.21.11 with the GL layer, play for 30 minutes and quit; the script prints the trend.
 - **Mesa's link warnings appear in the game log** (`Could not find vertex shader attribute…`, `Output of vertex shader … not read`). Minecraft logs every program's info log, and Mesa is more talkative than Apple. They are harmless.
 - **The first start after a Mesa update is slower** while Zink fills its shader cache (`<data>/cache/mesa-shader-cache/zink-kosmickrisp`).
 
