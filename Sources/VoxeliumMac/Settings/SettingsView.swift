@@ -19,7 +19,7 @@ struct SettingsView: View {
                         row("Appearance", summary: "Accent colour: \(appearance.accent.name)", systemImage: "paintpalette.fill")
                     }
                     .buttonStyle(.plain)
-                    link("Renderer", summary: "\(GLBackend.appleGL.displayName) · more with the GL layer", systemImage: "cpu") { RendererSettingsView() }
+                    link("Renderer", summary: model.settings.glBackend.shortName, systemImage: "cpu") { RendererSettingsView() }
                     link("Diagnostics", summary: "Mac, Java runtimes and the data folder", systemImage: "stethoscope") { DiagnosticsView() }
                     link("Logs", summary: "What Voxelium and Minecraft wrote", systemImage: "doc.plaintext") { LogsView() }
                     link("About", summary: aboutSummary, systemImage: "info.circle") { AboutView() }
@@ -99,22 +99,45 @@ struct DiagnosticsView: View {
     }
 }
 
-/// Settings → Renderer: how the game draws. M1 has Apple's OpenGL only; the VXGL layer
-/// (OpenGL 4.6 through Zink on Metal) arrives with M2 and M3.
+/// Settings → Renderer: how the game draws, for every version. Apple's OpenGL stops at 4.1;
+/// Voxelium's GL layer gives OpenGL 4.6 through Zink on KosmicKrisp (Vulkan on Metal).
 struct RendererSettingsView: View {
+    @EnvironmentObject var model: LauncherModel
+    private let layer = GLLayer.locate()
+
     var body: some View {
-        List {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(GLBackend.allCases, id: \.self) { b in
-                    LabeledContent(b.displayName, value: "In use")
+                    PickRow(title: b.displayName, summary: summary(b), selected: model.settings.glBackend == b) {
+                        model.settings.glBackend = b
+                    }
+                    .disabled(b.needsLayer && layer == nil)
+                    .opacity(b.needsLayer && layer == nil ? 0.5 : 1)
                 }
-            } footer: {
-                Text("Apple's OpenGL stops at version 4.1, so shader packs that need compute shaders don't run yet. Voxelium's GL layer (OpenGL 4.6 on Metal) will be offered here per version.")
+                Text("This applies the next time you start Minecraft. The GL layer runs versions that use GLFW (up to 1.21.11); Minecraft 26.x opens its window with SDL3, which the layer doesn't support yet.")
+                    .font(.vxCaption).foregroundStyle(VX.onSurfaceVariant).padding(.top, 4)
+                if let layer {
+                    Text("GL layer: \(layer.directory.path)")
+                        .font(.vxCaption).foregroundStyle(VX.onSurfaceVariant).textSelection(.enabled)
+                }
             }
-            .vxRow()
+            .padding(.horizontal, VX.pageMargin).padding(.vertical, 12)
+            .frame(maxWidth: 720).frame(maxWidth: .infinity)
         }
-        .vxList()
+        .vxPage()
         .navigationTitle("Renderer")
+    }
+
+    private func summary(_ b: GLBackend) -> String {
+        switch b {
+        case .appleGL:
+            "Built into macOS. Fast and stable, but no compute shaders, so some shader packs don't run."
+        case .zinkKosmicKrisp:
+            layer == nil
+                ? "Not in this build of Voxelium."
+                : "OpenGL 4.6 with compute shaders, through Mesa Zink and KosmicKrisp on Metal. Experimental and slower for now."
+        }
     }
 }
 

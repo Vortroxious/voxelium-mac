@@ -1,20 +1,5 @@
 import Foundation
 
-/// How the game draws (PLAN.md §4). M1 has Apple's own OpenGL 4.1 only; the
-/// VXGL backends arrive with M2/M3.
-public enum GLBackend: String, Sendable, CaseIterable, Codable {
-    case appleGL = "apple-gl"
-
-    public var displayName: String {
-        switch self {
-        case .appleGL: "Apple OpenGL 4.1"
-        }
-    }
-
-    var jvmArguments: [String] { [] }
-    var environment: [String: String] { [:] }
-}
-
 /// Everything between "Play" and a running game: resolve the version, check its
 /// files, pick (or install) Java, plan and build the command, start it.
 public struct GameLauncher: Sendable {
@@ -22,6 +7,8 @@ public struct GameLauncher: Sendable {
     public var javaDownloads = JavaDownloads()
     public var transport: HTTPTransport = URLSessionTransport()
     public var planner: LaunchPlanner
+    /// The GL layer for the VXGL backends (`GLLayer.locate()` by default).
+    public var layer: GLLayer? = GLLayer.locate()
 
     public init(paths: AppPaths) {
         self.paths = paths
@@ -79,12 +66,24 @@ public struct GameLauncher: Sendable {
         // versions share the game folder (as Voxelium for iOS).
         let gameDir = resolved.isModded ? try paths.instanceDir(versionID) : paths.gameDir
         let plan = try planner.plan(version: resolved.info, identity: identity, resolution: resolution, gameDirectory: gameDir)
+        try Self.check(backend: backend, for: resolved.info)
+        let backendConfig = try backend.configuration(
+            layer: layer, shaderCache: paths.shaderCacheDir.appendingPathComponent(backend.rawValue, isDirectory: true))
         let java = try await self.java(major: Self.javaMajor(for: resolved.info), installIfMissing: installJava, onEvent: onEvent)
         let command = try GameCommandBuilder.command(
             plan: plan, java: java, gameDirectory: gameDir, maxMemoryMB: maxMemoryMB,
-            backendJVM: backend.jvmArguments, backendEnvironment: backend.environment)
+            backendJVM: backendConfig.jvm, backendEnvironment: backendConfig.environment)
         return Prepared(version: resolved, plan: plan, java: java, command: command,
                         secrets: [identity.accessToken])
+    }
+
+    /// The VXGL layer reaches the game through GLFW. Minecraft 26.x makes its window
+    /// with SDL3 instead, which the layer does not patch yet.
+    public static func check(backend: GLBackend, for version: VersionInfo) throws {
+        guard backend.needsLayer else { return }
+        let names = version.libraries.map(\.name)
+        let glfw = names.contains { $0.hasPrefix("org.lwjgl:lwjgl-glfw:") }
+        if !glfw { throw GameLauncherError.backendNeedsGLFW(backend: backend, version: version.id) }
     }
 
     /// Starts the prepared game, logging to `logs/game-<version>-<time>.log`.
@@ -101,9 +100,14 @@ public struct GameLauncher: Sendable {
 
 public enum GameLauncherError: Error, Equatable, CustomStringConvertible {
     case forgeNotYet
+    case layerMissing
+    case backendNeedsGLFW(backend: GLBackend, version: String)
     public var description: String {
         switch self {
         case .forgeNotYet: "Forge and NeoForge can't be launched on the Mac yet. Fabric, Quilt and vanilla can."
+        case .layerMissing: "Voxelium's GL layer isn't in this build. Choose Apple OpenGL 4.1 in Settings → Renderer."
+        case .backendNeedsGLFW(let backend, let version):
+            "\(version) makes its window with SDL3, which \(backend.shortName) doesn't support yet. Choose Apple OpenGL 4.1 in Settings → Renderer, or play a version up to 1.21.11."
         }
     }
 }

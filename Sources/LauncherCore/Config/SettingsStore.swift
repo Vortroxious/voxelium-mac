@@ -16,10 +16,12 @@ public struct LauncherSettings: Codable, Sendable, Equatable {
     /// Adjust the render scale so Minecraft shows its largest interface (hotbar); see
     /// `effectiveRenderScale`. On by default.
     public var largeInterface: Bool
+    /// How the game draws: Apple's OpenGL 4.1 or the Voxelium GL layer (Settings → Renderer).
+    public var glBackend: GLBackend
 
     public static let renderScaleRange: ClosedRange<Double> = 0.25...1.0
 
-    public init(selectedVersion: String? = nil, playerName: String = "Player", maxMemoryMB: Int = 4096, showSnapshots: Bool = false, downloadConcurrency: Int = 8, renderScale: Double = 0.5, useMicrosoftAccount: Bool = true, largeInterface: Bool = true) {
+    public init(selectedVersion: String? = nil, playerName: String = "Player", maxMemoryMB: Int = 4096, showSnapshots: Bool = false, downloadConcurrency: Int = 8, renderScale: Double = 0.5, useMicrosoftAccount: Bool = true, largeInterface: Bool = true, glBackend: GLBackend = .appleGL) {
         self.selectedVersion = selectedVersion
         self.playerName = playerName
         self.maxMemoryMB = maxMemoryMB
@@ -28,6 +30,7 @@ public struct LauncherSettings: Codable, Sendable, Equatable {
         self.renderScale = renderScale
         self.useMicrosoftAccount = useMicrosoftAccount
         self.largeInterface = largeInterface
+        self.glBackend = glBackend
     }
 
     /// Tolerates missing keys so older files keep loading after new fields are added.
@@ -42,6 +45,8 @@ public struct LauncherSettings: Codable, Sendable, Equatable {
         renderScale = try c.decodeIfPresent(Double.self, forKey: .renderScale) ?? d.renderScale
         useMicrosoftAccount = try c.decodeIfPresent(Bool.self, forKey: .useMicrosoftAccount) ?? d.useMicrosoftAccount
         largeInterface = try c.decodeIfPresent(Bool.self, forKey: .largeInterface) ?? d.largeInterface
+        // An unknown backend (from a newer build) falls back to the default.
+        glBackend = (try? c.decodeIfPresent(GLBackend.self, forKey: .glBackend)) ?? d.glBackend
     }
 
     /// The render scale the game window really uses (mirrors `vxEffectiveRenderScale` in

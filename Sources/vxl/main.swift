@@ -14,7 +14,9 @@ usage: vxl <command> [args] [--root DIR]
   java install <major>               newest Temurin (Zulu for 8 on Apple Silicon)
   login                              Microsoft sign-in in your browser (tokens go to the Keychain)
   whoami | logout
-  launch <id> [--memory MB] [--dry-run] [--width W --height H]
+  launch <id> [--memory MB] [--dry-run] [--width W --height H] [--backend B]
+                                     B: apple-gl (default) or zink-kosmickrisp (the GL layer,
+                                     from $VXGL_LAYER_DIR or the app's Frameworks/vxgl)
   loaders <fabric|quilt> <mc>        loader builds for a Minecraft version
   install-loader <fabric|quilt> <mc> [build]
   inspect <mods|resourcepacks|shaderpacks> <file>...
@@ -30,7 +32,7 @@ func args(_ name: String) -> [String] {
     argv.indices.filter { argv[$0] == name && $0 + 1 < argv.count }.map { argv[$0 + 1] }
 }
 /// Positional arguments: everything that is not an option or an option's value.
-let valued: Set<String> = ["--root", "--mirror", "--memory", "--width", "--height"]
+let valued: Set<String> = ["--root", "--mirror", "--memory", "--width", "--height", "--backend"]
 let positional: [String] = {
     var out: [String] = [], skip = false
     for a in argv {
@@ -138,9 +140,12 @@ do {
         } else {
             identity = try await accounts.launchIdentity().identity
         }
+        guard let backend = GLBackend(rawValue: arg("--backend") ?? GLBackend.appleGL.rawValue) else {
+            fail("unknown backend \(arg("--backend") ?? ""); one of \(GLBackend.allCases.map(\.rawValue).joined(separator: ", "))")
+        }
         let size = arg("--width").flatMap(Int.init).flatMap { w in arg("--height").flatMap(Int.init).map { (w, $0) } }
         let prepared = try await launcher.prepare(
-            versionID: id, identity: identity, maxMemoryMB: arg("--memory").flatMap(Int.init) ?? 4096, resolution: size,
+            versionID: id, identity: identity, maxMemoryMB: arg("--memory").flatMap(Int.init) ?? 4096, backend: backend, resolution: size,
             installJava: !argv.contains("--dry-run")
         ) { event in
             switch event {
@@ -148,8 +153,10 @@ do {
             case .installingJava(let pkg): print("installing \(pkg.vendor.rawValue) \(pkg.release)…")
             }
         }
-        print("Java \(prepared.java.javaVersion) at \(prepared.java.home.path)")
+        print("Java \(prepared.java.javaVersion) at \(prepared.java.home.path); renderer: \(backend.displayName)")
         if argv.contains("--dry-run") {
+            let backendKeys = try backend.configuration(layer: launcher.layer, shaderCache: p.shaderCacheDir).environment.keys
+            for key in backendKeys.sorted() { print("\(key)=\(prepared.command.environment[key] ?? "")") }
             print(prepared.command.redacted(secrets: prepared.secrets))
             break
         }

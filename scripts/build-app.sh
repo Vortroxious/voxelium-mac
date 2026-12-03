@@ -13,6 +13,12 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$WS/.build/$CONFIG/VoxeliumMac" "$APP/Contents/MacOS/Voxelium"
 cp "$WS/Resources/THIRD_PARTY_NOTICES.txt" "$WS/LICENSE" "$APP/Contents/Resources/"
+# The GL layer (backend B), when Mesa is built: patched GLFW + Mesa, signed already.
+if [ -f "$BUILD/mesa/kosmickrisp/libEGL_mesa.dylib" ]; then
+  LAYER="$("$WS/scripts/package-layer.sh")"
+  mkdir -p "$APP/Contents/Frameworks"
+  cp -R "$LAYER" "$APP/Contents/Frameworks/vxgl"
+fi
 # The user's own Azure app ID, when Mojang has approved it (git-ignored).
 [ -f "$WS/.oauth_client_id.txt" ] && cp "$WS/.oauth_client_id.txt" "$APP/Contents/Resources/microsoft-client-id.txt"
 cat > "$APP/Contents/Info.plist" <<PLIST

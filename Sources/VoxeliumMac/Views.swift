@@ -7,5 +7,6 @@ import LauncherCore
 func launchVersion(_ id: String, model: LauncherModel, minecraft: MinecraftLauncher, accounts: AccountModel) {
     guard let paths = model.paths else { return }
     model.settings.selectedVersion = id  // the Play page's "Last played"
-    Task { await minecraft.launch(versionID: id, paths: paths, settings: model.settings, accounts: accounts) }
+    Task { await minecraft.launch(versionID: id, paths: paths, settings: model.settings, accounts: accounts,
+                                     backend: model.settings.glBackend) }
 }

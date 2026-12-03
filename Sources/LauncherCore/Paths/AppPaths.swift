@@ -47,6 +47,8 @@ public struct AppPaths: Sendable, Equatable {
     public var runtimesDir: URL { root.appendingPathComponent("runtimes", isDirectory: true) }
     public var logsDir: URL { root.appendingPathComponent("logs", isDirectory: true) }
     public var configDir: URL { root.appendingPathComponent("config", isDirectory: true) }
+    /// Mesa's shader caches, one folder per GL backend.
+    public var shaderCacheDir: URL { root.appendingPathComponent("cache/mesa-shader-cache", isDirectory: true) }
 
     public func versionDir(_ id: String) throws -> URL { try resolve(id, in: versionsDir) }
     /// A modded version's own game folder (mods, config, saves, options), as
