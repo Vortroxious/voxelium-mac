@@ -23,3 +23,4 @@ xcuserdata/
 /.oauth_client_id.txt
 *.p12
 *.mobileprovision
+.swiftpm/
