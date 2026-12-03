@@ -115,7 +115,7 @@ struct RendererSettingsView: View {
                     .disabled(b.needsLayer && layer == nil)
                     .opacity(b.needsLayer && layer == nil ? 0.5 : 1)
                 }
-                Text("This applies the next time you start Minecraft. The GL layer runs versions that use GLFW (up to 1.21.11); Minecraft 26.x opens its window with SDL3, which the layer doesn't support yet.")
+                Text("This applies the next time you start Minecraft. The GL layer runs Minecraft 1.13 and newer: up to 1.21.x through GLFW, 26.x through SDL3 on OpenGL.")
                     .font(.vxCaption).foregroundStyle(VX.onSurfaceVariant).padding(.top, 4)
                 if let layer {
                     Text("GL layer: \(layer.directory.path)")

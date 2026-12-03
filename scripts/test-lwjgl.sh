@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Runs Layer/lwjgl-test with Minecraft 1.21.11's own LWJGL (3.3.3, from game/)
-# on Temurin 21, twice: stock (Mojang's GLFW, Apple GL) and through the GL
-# layer (build/vxgl). Needs a JDK for javac (any 21+; /usr/libexec/java_home).
+# Runs Layer/lwjgl-test with Minecraft's own LWJGL (from game/), each twice:
+# stock (Mojang's natives, Apple GL) and through the GL layer (build/vxgl):
+#   glfw   LwjglSmoke, 1.21.11's LWJGL 3.3.3 with GLFW, on Temurin 21
+#   sdl    LwjglSdlSmoke, 26.3's LWJGL 3.4.3 with SDL3, on Temurin 25
+# Needs a JDK for javac (any 25+; /usr/libexec/java_home).
 # No Minecraft code and no account are involved.
 # Logs: build/logs/lwjgl/<run>.log
 set -euo pipefail
@@ -30,12 +32,37 @@ run() {  # name, java options...
   printf '%-6s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|ms a frame' "$L/$name.log" | tr '\n' ' ')"
 }
 run stock
-env VXGL_EGL_LIBRARY="$LAYER/libEGL_mesa.dylib" \
-    ZINK_VULKAN_LIBRARY="$LAYER/libvulkan_kosmickrisp.dylib" \
-    MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink \
-    MESA_GL_VERSION_OVERRIDE=4.6 MESA_GLSL_VERSION_OVERRIDE=460 \
-    MESA_SHADER_CACHE_DIR="$WS/.cache/mesa-shader-cache/lwjgl-test" \
+VXGL_ENV=(VXGL_EGL_LIBRARY="$LAYER/libEGL_mesa.dylib"
+    ZINK_VULKAN_LIBRARY="$LAYER/libvulkan_kosmickrisp.dylib"
+    MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink
+    MESA_GL_VERSION_OVERRIDE=4.6 MESA_GLSL_VERSION_OVERRIDE=460
+    MESA_SHADER_CACHE_DIR="$WS/.cache/mesa-shader-cache/lwjgl-test")
+env "${VXGL_ENV[@]}" \
   bash -c "$(declare -f run); JAVA='$JAVA' WS='$WS' OUT='$OUT' CP='$CP' L='$L' failed=0; \
     run vxgl -Dorg.lwjgl.glfw.libname='$LAYER/libglfw.dylib' -Dorg.lwjgl.opengl.libname='$LAYER/libGL_mesa.dylib'; exit \$failed" \
+  || failed=1
+
+# 26.3: LWJGL 3.4.3 with SDL3 on Java 25.
+JAVA25="$WS/game/runtimes/temurin-25-jre/bin/java"
+[ -x "$JAVA25" ] || { echo "Temurin 25 is not installed (vxl java install 25)" >&2; exit 1; }
+CP34=""
+for m in lwjgl lwjgl-sdl lwjgl-opengl; do
+  CP34="$CP34:$LIBS/$m/3.4.3/$m-3.4.3.jar:$LIBS/$m/3.4.3/$m-3.4.3-natives-macos-arm64.jar"
+done
+CP34="${CP34#:}"
+OUT34="$BUILD/lwjgl-test-3.4.3"
+mkdir -p "$OUT34"
+"$JAVAC" --release 25 -cp "$CP34" -d "$OUT34" "$WS/Layer/lwjgl-test/LwjglSdlSmoke.java"
+run_sdl() {  # name, java options...
+  local name="$1"; shift
+  if "$JAVA25" -XstartOnFirstThread --enable-native-access=ALL-UNNAMED \
+       -Dorg.lwjgl.system.SharedLibraryExtractPath="$WS/.cache/lwjgl-natives" \
+       "$@" -cp "$OUT34:$CP34" LwjglSdlSmoke > "$L/$name.log" 2>&1; then status=ok; else status=FAILED; failed=1; fi
+  printf '%-10s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|glGetError|ms a frame' "$L/$name.log" | tr '\n' ' ')"
+}
+run_sdl sdl-stock
+env "${VXGL_ENV[@]}" \
+  bash -c "$(declare -f run_sdl); JAVA25='$JAVA25' WS='$WS' OUT34='$OUT34' CP34='$CP34' L='$L' failed=0; \
+    run_sdl sdl-vxgl -Dorg.lwjgl.sdl.libname='$LAYER/libSDL3.dylib' -Dorg.lwjgl.opengl.libname='$LAYER/libGL_mesa.dylib'; exit \$failed" \
   || failed=1
 exit $failed

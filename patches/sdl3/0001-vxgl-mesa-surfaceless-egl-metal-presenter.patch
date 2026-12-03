@@ -1,0 +1,883 @@
+--- a/src/video/cocoa/SDL_cocoavideo.m
++++ b/src/video/cocoa/SDL_cocoavideo.m
+@@ -30,6 +30,7 @@
+ #include "SDL_cocoavulkan.h"
+ #include "SDL_cocoametalview.h"
+ #include "SDL_cocoaopengles.h"
++#include "SDL_cocoavxgl.h"
+ #include "SDL_cocoamessagebox.h"
+ #include "SDL_cocoashape.h"
+ 
+@@ -157,6 +158,12 @@
+         }
+ #endif
+ #endif
++#ifdef SDL_VIDEO_METAL
++        // VXGL: desktop OpenGL from Mesa's surfaceless EGL, shown through Metal.
++        if (Cocoa_VXGL_Enabled()) {
++            Cocoa_VXGL_Install(device);
++        }
++#endif
+ 
+ #ifdef SDL_VIDEO_VULKAN
+         device->Vulkan_LoadLibrary = Cocoa_Vulkan_LoadLibrary;
+--- /dev/null
++++ b/src/video/cocoa/SDL_cocoavxgl.h
+@@ -0,0 +1,37 @@
++/*
++  VXGL for SDL's Cocoa driver (Voxelium for Mac)
++  Copyright (C) 2026 Voxelium for Mac contributors
++
++  This software is provided 'as-is', without any express or implied
++  warranty.  In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++  3. This notice may not be removed or altered from any source distribution.
++*/
++#include "SDL_internal.h"
++
++#ifndef SDL_cocoavxgl_h_
++#define SDL_cocoavxgl_h_
++
++#if defined(SDL_VIDEO_DRIVER_COCOA) && defined(SDL_VIDEO_METAL)
++
++// True when VXGL_EGL_LIBRARY names a Mesa libEGL: desktop OpenGL then comes
++// from Mesa's surfaceless EGL (Zink) and is shown through a Metal view.
++extern bool Cocoa_VXGL_Enabled(void);
++
++// Points the device's GL_* functions at the VXGL implementation.
++extern void Cocoa_VXGL_Install(SDL_VideoDevice *device);
++
++#endif
++
++#endif // SDL_cocoavxgl_h_
+--- /dev/null
++++ b/src/video/cocoa/SDL_cocoavxgl.m
+@@ -0,0 +1,805 @@
++/*
++  VXGL for SDL's Cocoa driver (Voxelium for Mac)
++  Copyright (C) 2026 Voxelium for Mac contributors
++
++  This software is provided 'as-is', without any express or implied
++  warranty.  In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++  3. This notice may not be removed or altered from any source distribution.
++*/
++
++/*
++  When VXGL_EGL_LIBRARY names a Mesa libEGL, SDL's desktop OpenGL on macOS
++  comes from Mesa's surfaceless EGL platform (Zink on a Vulkan driver such as
++  KosmicKrisp) instead of Apple's OpenGL 4.1:
++
++  - SDL_GL_LoadLibrary(path) loads `path` (the libGL LWJGL uses; Minecraft
++    26.3 passes it and checks that SDL_GL_GetProcAddress("glGetError") is the
++    same function), else VXGL_GL_LIBRARY, else libGL_mesa.dylib next to the
++    EGL library.
++  - Contexts are EGL contexts; a window's default framebuffer is a pbuffer the
++    size of the window in pixels, replaced when that size changes.
++  - SDL_GL_SwapWindow reads the pbuffer into one of two pixel-pack buffers with
++    a fence, waits for the previous frame's fence, copies those pixels into one
++    of three shared Metal buffers and draws them into an SDL Metal view on the
++    window. At most two frames of GL work stay queued.
++
++  The same presenter as the GLFW patch (patches/glfw, src/vxgl_present.m),
++  adapted from Voxelium for iOS (App/Voxelium/Native/VXGLFW.m). The copy costs
++  time at large sizes; an IOSurface zero-copy path is planned (PLAN.md, M5).
++*/
++#include "SDL_internal.h"
++
++#if defined(SDL_VIDEO_DRIVER_COCOA) && defined(SDL_VIDEO_METAL)
++
++#include "SDL_cocoavideo.h"
++#include "SDL_cocoawindow.h"
++#include "SDL_cocoametalview.h"
++#include "SDL_cocoavxgl.h"
++
++#include <SDL3/SDL_egl.h>
++
++#import <Metal/Metal.h>
++#import <QuartzCore/CAMetalLayer.h>
++
++#ifndef EGL_PLATFORM_SURFACELESS_MESA
++#define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
++#endif
++
++// The few GL types and enums the read-back needs.
++typedef unsigned int VXGLenum;
++typedef unsigned int VXGLuint;
++typedef int VXGLint;
++typedef int VXGLsizei;
++typedef intptr_t VXGLintptr;
++typedef intptr_t VXGLsizeiptr;
++typedef unsigned int VXGLbitfield;
++typedef unsigned char VXGLboolean;
++typedef struct __VXGLsync *VXGLsync;
++
++#define VX_GL_UNSIGNED_BYTE              0x1401
++#define VX_GL_PACK_ROW_LENGTH            0x0D02
++#define VX_GL_PACK_SKIP_ROWS             0x0D03
++#define VX_GL_PACK_SKIP_PIXELS           0x0D04
++#define VX_GL_PACK_ALIGNMENT             0x0D05
++#define VX_GL_BGRA                       0x80E1
++#define VX_GL_STREAM_READ                0x88E1
++#define VX_GL_PIXEL_PACK_BUFFER          0x88EB
++#define VX_GL_PIXEL_PACK_BUFFER_BINDING  0x88ED
++#define VX_GL_READ_FRAMEBUFFER           0x8CA8
++#define VX_GL_READ_FRAMEBUFFER_BINDING   0x8CAA
++#define VX_GL_SYNC_GPU_COMMANDS_COMPLETE 0x9117
++#define VX_GL_SYNC_FLUSH_COMMANDS_BIT    0x00000001
++#define VX_GL_MAP_READ_BIT               0x0001
++
++static struct
++{
++    SDL_SharedObject *egl_handle;
++    EGLDisplay display;
++    EGLint major, minor;
++    int swap_interval;
++    bool announced;
++
++    PFNEGLGETPROCADDRESSPROC GetProcAddress;
++    PFNEGLGETPLATFORMDISPLAYPROC GetPlatformDisplay;
++    PFNEGLINITIALIZEPROC Initialize;
++    PFNEGLTERMINATEPROC Terminate;
++    PFNEGLBINDAPIPROC BindAPI;
++    PFNEGLCHOOSECONFIGPROC ChooseConfig;
++    PFNEGLCREATECONTEXTPROC CreateContext;
++    PFNEGLDESTROYCONTEXTPROC DestroyContext;
++    PFNEGLCREATEPBUFFERSURFACEPROC CreatePbufferSurface;
++    PFNEGLDESTROYSURFACEPROC DestroySurface;
++    PFNEGLMAKECURRENTPROC MakeCurrent;
++    PFNEGLGETCURRENTCONTEXTPROC GetCurrentContext;
++    PFNEGLGETERRORPROC GetError;
++    PFNEGLQUERYSTRINGPROC QueryString;
++
++    void (*getIntegerv)(VXGLenum, VXGLint *);
++    void (*bindFramebuffer)(VXGLenum, VXGLuint);
++    void (*bindBuffer)(VXGLenum, VXGLuint);
++    void (*genBuffers)(VXGLsizei, VXGLuint *);
++    void (*deleteBuffers)(VXGLsizei, const VXGLuint *);
++    void (*bufferData)(VXGLenum, VXGLsizeiptr, const void *, VXGLenum);
++    void (*pixelStorei)(VXGLenum, VXGLint);
++    void (*readPixels)(VXGLint, VXGLint, VXGLsizei, VXGLsizei, VXGLenum, VXGLenum, void *);
++    VXGLsync (*fenceSync)(VXGLenum, VXGLbitfield);
++    VXGLenum (*clientWaitSync)(VXGLsync, VXGLbitfield, Uint64);
++    void (*deleteSync)(VXGLsync);
++    void *(*mapBufferRange)(VXGLenum, VXGLintptr, VXGLsizeiptr, VXGLbitfield);
++    VXGLboolean (*unmapBuffer)(VXGLenum);
++    void (*flush)(void);
++} vx;
++
++typedef struct VXGLContext
++{
++    EGLContext context;
++    EGLConfig config;
++} VXGLContext;
++
++static const char *kShader =
++    "#include <metal_stdlib>\n"
++    "using namespace metal;\n"
++    "struct V { float4 p [[position]]; float2 uv; };\n"
++    // One triangle covering the drawable. GL rows run bottom-up and the
++    // texture's row 0 is GL's bottom row, so uv = q puts GL's top row on top.
++    "vertex V vx(uint id [[vertex_id]]) {\n"
++    "  float2 q = float2((id << 1) & 2, id & 2);\n"
++    "  V v; v.p = float4(q * 2.0 - 1.0, 0.0, 1.0); v.uv = q; return v; }\n"
++    "fragment float4 fx(V in [[stage_in]], texture2d<float> t [[texture(0)]]) {\n"
++    "  constexpr sampler s(filter::nearest); return float4(t.sample(s, in.uv).rgb, 1.0); }\n";
++
++// One per window: its pbuffer, its Metal view and the read-back state.
++@interface SDL3VXGLWindow : NSObject
++{
++@public
++    EGLSurface surface;
++    EGLConfig config;
++    int surfaceWidth, surfaceHeight;
++    int width, height, stride; // read-back size and row stride
++    EGLContext pboContext;     // the context pbo[] and fence[] belong to
++    VXGLuint pbo[2];
++    VXGLsync fence[2];
++    Uint64 frame;
++    SDL_MetalView metalView;
++    CAMetalLayer *layer;
++    id<MTLDevice> device;
++    id<MTLCommandQueue> queue;
++    id<MTLRenderPipelineState> pipeline;
++    id<MTLBuffer> buffers[3];
++    id<MTLTexture> textures[3];
++    dispatch_semaphore_t inFlight;
++}
++@end
++
++@implementation SDL3VXGLWindow
++- (void)waitForMetal
++{
++    if (!inFlight) {
++        return;
++    }
++    for (int i = 0; i < 3; i++) {
++        dispatch_semaphore_wait(inFlight, DISPATCH_TIME_FOREVER);
++    }
++    for (int i = 0; i < 3; i++) {
++        dispatch_semaphore_signal(inFlight);
++    }
++}
++
++- (void)dealloc
++{
++    [self waitForMetal];
++    // GL objects (pbo[], fence[]) go with their context.
++    if (surface != EGL_NO_SURFACE && vx.display != EGL_NO_DISPLAY && vx.DestroySurface) {
++        vx.DestroySurface(vx.display, surface);
++    }
++    if (metalView) {
++        // The window's content view is gone by now; drop our reference only.
++        CFBridgingRelease(metalView);
++        metalView = NULL;
++    }
++}
++@end
++
++bool Cocoa_VXGL_Enabled(void)
++{
++    const char *path = SDL_getenv("VXGL_EGL_LIBRARY");
++    return path && *path;
++}
++
++static bool LoadEGL(void)
++{
++    const char *path = SDL_getenv("VXGL_EGL_LIBRARY");
++    vx.egl_handle = SDL_LoadObject(path);
++    if (!vx.egl_handle) {
++        return false;
++    }
++
++#define VX_EGL(field, name)                                                  \
++    vx.field = (__typeof__(vx.field))SDL_LoadFunction(vx.egl_handle, name); \
++    if (!vx.field) {                                                         \
++        return SDL_SetError("VXGL: %s is missing from %s", name, path);      \
++    }
++    VX_EGL(GetProcAddress, "eglGetProcAddress");
++    VX_EGL(GetPlatformDisplay, "eglGetPlatformDisplay");
++    VX_EGL(Initialize, "eglInitialize");
++    VX_EGL(Terminate, "eglTerminate");
++    VX_EGL(BindAPI, "eglBindAPI");
++    VX_EGL(ChooseConfig, "eglChooseConfig");
++    VX_EGL(CreateContext, "eglCreateContext");
++    VX_EGL(DestroyContext, "eglDestroyContext");
++    VX_EGL(CreatePbufferSurface, "eglCreatePbufferSurface");
++    VX_EGL(DestroySurface, "eglDestroySurface");
++    VX_EGL(MakeCurrent, "eglMakeCurrent");
++    VX_EGL(GetCurrentContext, "eglGetCurrentContext");
++    VX_EGL(GetError, "eglGetError");
++    VX_EGL(QueryString, "eglQueryString");
++#undef VX_EGL
++
++    vx.display = vx.GetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, NULL, NULL);
++    if (vx.display == EGL_NO_DISPLAY) {
++        return SDL_SetError("VXGL: no surfaceless EGL display (0x%X)", vx.GetError());
++    }
++    if (!vx.Initialize(vx.display, &vx.major, &vx.minor)) {
++        EGLint error = vx.GetError();
++        vx.display = EGL_NO_DISPLAY;
++        return SDL_SetError("VXGL: eglInitialize failed (0x%X)", error);
++    }
++    if (!vx.BindAPI(EGL_OPENGL_API)) {
++        return SDL_SetError("VXGL: desktop OpenGL is not available (0x%X)", vx.GetError());
++    }
++    return true;
++}
++
++static bool LoadPresenterGL(void)
++{
++    if (vx.readPixels) {
++        return true;
++    }
++#define VX_GL(field, name) vx.field = (__typeof__(vx.field))vx.GetProcAddress(name)
++    VX_GL(getIntegerv, "glGetIntegerv");
++    VX_GL(bindFramebuffer, "glBindFramebuffer");
++    VX_GL(bindBuffer, "glBindBuffer");
++    VX_GL(genBuffers, "glGenBuffers");
++    VX_GL(deleteBuffers, "glDeleteBuffers");
++    VX_GL(bufferData, "glBufferData");
++    VX_GL(pixelStorei, "glPixelStorei");
++    VX_GL(fenceSync, "glFenceSync");
++    VX_GL(clientWaitSync, "glClientWaitSync");
++    VX_GL(deleteSync, "glDeleteSync");
++    VX_GL(mapBufferRange, "glMapBufferRange");
++    VX_GL(unmapBuffer, "glUnmapBuffer");
++    VX_GL(flush, "glFlush");
++    VX_GL(readPixels, "glReadPixels");
++#undef VX_GL
++    if (!(vx.getIntegerv && vx.bindFramebuffer && vx.bindBuffer && vx.genBuffers &&
++          vx.deleteBuffers && vx.bufferData && vx.pixelStorei && vx.fenceSync &&
++          vx.clientWaitSync && vx.deleteSync && vx.mapBufferRange && vx.unmapBuffer &&
++          vx.flush && vx.readPixels)) {
++        vx.readPixels = NULL;
++        return SDL_SetError("VXGL: Mesa's GL entry points for the presenter are missing");
++    }
++    return true;
++}
++
++static void Cocoa_VXGL_UnloadLibrary(SDL_VideoDevice *_this)
++{
++    if (vx.display != EGL_NO_DISPLAY) {
++        vx.MakeCurrent(vx.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++        vx.Terminate(vx.display);
++    }
++    if (vx.egl_handle) {
++        SDL_UnloadObject(vx.egl_handle);
++    }
++    SDL_zero(vx);
++    vx.display = EGL_NO_DISPLAY;
++
++    if (_this->gl_config.dll_handle) {
++        SDL_UnloadObject(_this->gl_config.dll_handle);
++        _this->gl_config.dll_handle = NULL;
++    }
++}
++
++static bool Cocoa_VXGL_LoadLibrary(SDL_VideoDevice *_this, const char *path)
++{
++    char fallback[1024];
++    if (!path) {
++        path = SDL_getenv("VXGL_GL_LIBRARY");
++    }
++    if (!path || !*path) {
++        // libGL_mesa.dylib next to the EGL library.
++        SDL_strlcpy(fallback, SDL_getenv("VXGL_EGL_LIBRARY"), sizeof(fallback));
++        char *slash = SDL_strrchr(fallback, '/');
++        if (slash) {
++            slash[1] = '\0';
++        } else {
++            fallback[0] = '\0';
++        }
++        SDL_strlcat(fallback, "libGL_mesa.dylib", sizeof(fallback));
++        path = fallback;
++    }
++
++    _this->gl_config.dll_handle = SDL_LoadObject(path);
++    if (!_this->gl_config.dll_handle) {
++        return false;
++    }
++    SDL_strlcpy(_this->gl_config.driver_path, path, SDL_arraysize(_this->gl_config.driver_path));
++
++    if (!LoadEGL()) {
++        Cocoa_VXGL_UnloadLibrary(_this);
++        return false;
++    }
++    return true;
++}
++
++// Same function as LWJGL's dlsym on the GL library first (Minecraft 26.3
++// compares them), then whatever Mesa's EGL knows (extensions).
++static SDL_FunctionPointer Cocoa_VXGL_GetProcAddress(SDL_VideoDevice *_this, const char *proc)
++{
++    SDL_FunctionPointer f = NULL;
++    if (_this->gl_config.dll_handle) {
++        f = SDL_LoadFunction(_this->gl_config.dll_handle, proc);
++    }
++    if (!f && vx.GetProcAddress) {
++        f = (SDL_FunctionPointer)vx.GetProcAddress(proc);
++    }
++    return f;
++}
++
++static void CreateMetalView(void *userdata)
++{
++    void **args = (void **)userdata;
++    args[2] = Cocoa_Metal_CreateView((SDL_VideoDevice *)args[0], (SDL_Window *)args[1]);
++}
++
++static SDL3VXGLWindow *GetWindowState(SDL_VideoDevice *_this, SDL_Window *window)
++{
++    SDL_CocoaWindowData *data = (__bridge SDL_CocoaWindowData *)window->internal;
++    SDL3VXGLWindow *state = data.vxgl;
++    if (state) {
++        return state;
++    }
++
++    state = [[SDL3VXGLWindow alloc] init];
++    state->surface = EGL_NO_SURFACE;
++
++    void *args[3] = { _this, window, NULL };
++    if (SDL_IsMainThread()) {
++        CreateMetalView(args);
++    } else {
++        SDL_RunOnMainThread(CreateMetalView, args, true);
++    }
++    state->metalView = (SDL_MetalView)args[2];
++    if (!state->metalView) {
++        SDL_SetError("VXGL: could not add a Metal view to the window");
++        return nil;
++    }
++    state->layer = (__bridge CAMetalLayer *)Cocoa_Metal_GetLayer(_this, state->metalView);
++    data.vxgl = state;
++    return state;
++}
++
++// Makes sure the window has a pbuffer of its size in pixels for `config`.
++static bool EnsureSurface(SDL3VXGLWindow *state, SDL_Window *window, EGLConfig config)
++{
++    int w = 0, h = 0;
++    SDL_GetWindowSizeInPixels(window, &w, &h);
++    if (w <= 0 || h <= 0) {
++        w = h = 1;
++    }
++    if (state->surface != EGL_NO_SURFACE && state->config == config) {
++        return true;
++    }
++    const EGLint attribs[] = { EGL_WIDTH, w, EGL_HEIGHT, h, EGL_NONE };
++    EGLSurface surface = vx.CreatePbufferSurface(vx.display, config, attribs);
++    if (surface == EGL_NO_SURFACE) {
++        return SDL_SetError("VXGL: could not create a %dx%d pbuffer (0x%X)", w, h, vx.GetError());
++    }
++    if (state->surface != EGL_NO_SURFACE) {
++        vx.DestroySurface(vx.display, state->surface);
++    }
++    state->surface = surface;
++    state->config = config;
++    state->surfaceWidth = w;
++    state->surfaceHeight = h;
++    return true;
++}
++
++static bool Cocoa_VXGL_MakeCurrent(SDL_VideoDevice *_this, SDL_Window *window, SDL_GLContext context)
++{
++    @autoreleasepool {
++        VXGLContext *ctx = (VXGLContext *)context;
++        if (!ctx) {
++            vx.MakeCurrent(vx.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++            return true;
++        }
++        EGLSurface surface = EGL_NO_SURFACE;
++        if (window) {
++            SDL3VXGLWindow *state = GetWindowState(_this, window);
++            if (!state || !EnsureSurface(state, window, ctx->config)) {
++                return false;
++            }
++            surface = state->surface;
++        }
++        if (!vx.MakeCurrent(vx.display, surface, surface, ctx->context)) {
++            return SDL_SetError("VXGL: eglMakeCurrent failed (0x%X)", vx.GetError());
++        }
++        return true;
++    }
++}
++
++static SDL_GLContext Cocoa_VXGL_CreateContext(SDL_VideoDevice *_this, SDL_Window *window)
++{
++    if (_this->gl_config.profile_mask == SDL_GL_CONTEXT_PROFILE_ES) {
++        SDL_SetError("VXGL: OpenGL ES contexts are not supported");
++        return NULL;
++    }
++
++    EGLint configAttribs[32];
++    int n = 0;
++    configAttribs[n++] = EGL_SURFACE_TYPE;
++    configAttribs[n++] = EGL_PBUFFER_BIT;
++    configAttribs[n++] = EGL_RENDERABLE_TYPE;
++    configAttribs[n++] = EGL_OPENGL_BIT;
++    configAttribs[n++] = EGL_RED_SIZE;
++    configAttribs[n++] = SDL_max(_this->gl_config.red_size, 8);
++    configAttribs[n++] = EGL_GREEN_SIZE;
++    configAttribs[n++] = SDL_max(_this->gl_config.green_size, 8);
++    configAttribs[n++] = EGL_BLUE_SIZE;
++    configAttribs[n++] = SDL_max(_this->gl_config.blue_size, 8);
++    configAttribs[n++] = EGL_ALPHA_SIZE;
++    configAttribs[n++] = _this->gl_config.alpha_size;
++    configAttribs[n++] = EGL_DEPTH_SIZE;
++    configAttribs[n++] = _this->gl_config.depth_size;
++    configAttribs[n++] = EGL_STENCIL_SIZE;
++    configAttribs[n++] = _this->gl_config.stencil_size;
++    if (_this->gl_config.multisamplebuffers) {
++        configAttribs[n++] = EGL_SAMPLE_BUFFERS;
++        configAttribs[n++] = _this->gl_config.multisamplebuffers;
++        configAttribs[n++] = EGL_SAMPLES;
++        configAttribs[n++] = _this->gl_config.multisamplesamples;
++    }
++    configAttribs[n++] = EGL_NONE;
++
++    EGLConfig config = NULL;
++    EGLint found = 0;
++    if (!vx.ChooseConfig(vx.display, configAttribs, &config, 1, &found) || found < 1) {
++        SDL_SetError("VXGL: no EGL config for an OpenGL pbuffer (0x%X)", vx.GetError());
++        return NULL;
++    }
++
++    EGLint attribs[16];
++    n = 0;
++    attribs[n++] = EGL_CONTEXT_MAJOR_VERSION;
++    attribs[n++] = _this->gl_config.major_version;
++    attribs[n++] = EGL_CONTEXT_MINOR_VERSION;
++    attribs[n++] = _this->gl_config.minor_version;
++    if (_this->gl_config.profile_mask == SDL_GL_CONTEXT_PROFILE_CORE ||
++        _this->gl_config.profile_mask == SDL_GL_CONTEXT_PROFILE_COMPATIBILITY) {
++        attribs[n++] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
++        attribs[n++] = _this->gl_config.profile_mask == SDL_GL_CONTEXT_PROFILE_CORE
++                           ? EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT
++                           : EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT;
++    }
++    if (_this->gl_config.flags & SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG) {
++        attribs[n++] = EGL_CONTEXT_OPENGL_FORWARD_COMPATIBLE;
++        attribs[n++] = EGL_TRUE;
++    }
++    if (_this->gl_config.flags & SDL_GL_CONTEXT_DEBUG_FLAG) {
++        attribs[n++] = EGL_CONTEXT_OPENGL_DEBUG;
++        attribs[n++] = EGL_TRUE;
++    }
++    if (_this->gl_config.flags & SDL_GL_CONTEXT_ROBUST_ACCESS_FLAG) {
++        attribs[n++] = EGL_CONTEXT_OPENGL_ROBUST_ACCESS;
++        attribs[n++] = EGL_TRUE;
++    }
++    attribs[n++] = EGL_NONE;
++
++    EGLContext share = EGL_NO_CONTEXT;
++    if (_this->gl_config.share_with_current_context && _this->current_glctx) {
++        share = ((VXGLContext *)_this->current_glctx)->context;
++    }
++
++    EGLContext context = vx.CreateContext(vx.display, config, share, attribs);
++    if (context == EGL_NO_CONTEXT) {
++        SDL_SetError("VXGL: could not create an OpenGL %d.%d context (0x%X)",
++                     _this->gl_config.major_version, _this->gl_config.minor_version, vx.GetError());
++        return NULL;
++    }
++
++    VXGLContext *ctx = (VXGLContext *)SDL_calloc(1, sizeof(VXGLContext));
++    if (!ctx) {
++        vx.DestroyContext(vx.display, context);
++        return NULL;
++    }
++    ctx->context = context;
++    ctx->config = config;
++
++    if (!Cocoa_VXGL_MakeCurrent(_this, window, (SDL_GLContext)ctx)) {
++        vx.DestroyContext(vx.display, context);
++        SDL_free(ctx);
++        return NULL;
++    }
++    return (SDL_GLContext)ctx;
++}
++
++static bool Cocoa_VXGL_DestroyContext(SDL_VideoDevice *_this, SDL_GLContext context)
++{
++    VXGLContext *ctx = (VXGLContext *)context;
++    if (!ctx) {
++        return true;
++    }
++    if (vx.GetCurrentContext && vx.GetCurrentContext() == ctx->context) {
++        vx.MakeCurrent(vx.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++    }
++    if (vx.display != EGL_NO_DISPLAY) {
++        vx.DestroyContext(vx.display, ctx->context);
++    }
++    SDL_free(ctx);
++    return true;
++}
++
++static bool Cocoa_VXGL_SetSwapInterval(SDL_VideoDevice *_this, int interval)
++{
++    vx.swap_interval = interval;
++    return true;
++}
++
++static bool Cocoa_VXGL_GetSwapInterval(SDL_VideoDevice *_this, int *interval)
++{
++    *interval = vx.swap_interval;
++    return true;
++}
++
++static void ReleaseMetalBuffers(SDL3VXGLWindow *p)
++{
++    for (int i = 0; i < 3; i++) {
++        p->textures[i] = nil;
++        p->buffers[i] = nil;
++    }
++}
++
++static bool CreatePresenter(SDL3VXGLWindow *p)
++{
++    if (!LoadPresenterGL()) {
++        return false;
++    }
++    if (!p->layer) {
++        return SDL_SetError("VXGL: the window has no CAMetalLayer");
++    }
++
++    p->device = MTLCreateSystemDefaultDevice();
++    p->queue = [p->device newCommandQueue];
++
++    NSError *error = nil;
++    id<MTLLibrary> library = [p->device newLibraryWithSource:[NSString stringWithUTF8String:kShader]
++                                                     options:nil
++                                                       error:&error];
++    if (library) {
++        MTLRenderPipelineDescriptor *desc = [[MTLRenderPipelineDescriptor alloc] init];
++        desc.vertexFunction = [library newFunctionWithName:@"vx"];
++        desc.fragmentFunction = [library newFunctionWithName:@"fx"];
++        desc.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
++        p->pipeline = [p->device newRenderPipelineStateWithDescriptor:desc error:&error];
++    }
++    if (!p->pipeline) {
++        p->queue = nil;
++        p->device = nil;
++        return SDL_SetError("VXGL: Metal present pipeline failed: %s",
++                            error ? [[error description] UTF8String] : "no library");
++    }
++
++    p->inFlight = dispatch_semaphore_create(3);
++    p->layer.device = p->device;
++    p->layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
++    p->layer.framebufferOnly = YES;
++    p->layer.opaque = YES;
++    p->layer.maximumDrawableCount = 3;
++
++    if (!vx.announced) {
++        fprintf(stderr, "[VXGL] SDL: presenting Mesa EGL %d.%d (surfaceless) through Metal on %s\n",
++                vx.major, vx.minor, [[p->device name] UTF8String]);
++        vx.announced = true;
++    }
++    return true;
++}
++
++// Drops queued read-backs and reallocates everything for the surface size.
++// Called with the window's context current.
++static void ResizePresenter(SDL3VXGLWindow *p, EGLContext current)
++{
++    for (int i = 0; i < 2; i++) {
++        if (p->fence[i] && p->pboContext == current) {
++            vx.deleteSync(p->fence[i]);
++        }
++        p->fence[i] = NULL;
++    }
++    if (p->pbo[0] && p->pboContext == current) {
++        vx.deleteBuffers(2, p->pbo);
++    }
++    p->pbo[0] = p->pbo[1] = 0;
++
++    const int width = p->surfaceWidth, height = p->surfaceHeight;
++    p->width = width;
++    p->height = height;
++    const NSUInteger align = [p->device minimumLinearTextureAlignmentForPixelFormat:MTLPixelFormatBGRA8Unorm];
++    p->stride = (int)(((NSUInteger)width * 4 + align - 1) / align * align);
++    const size_t size = (size_t)p->stride * height;
++
++    VXGLint oldPack = 0;
++    vx.getIntegerv(VX_GL_PIXEL_PACK_BUFFER_BINDING, &oldPack);
++    vx.genBuffers(2, p->pbo);
++    for (int i = 0; i < 2; i++) {
++        vx.bindBuffer(VX_GL_PIXEL_PACK_BUFFER, p->pbo[i]);
++        vx.bufferData(VX_GL_PIXEL_PACK_BUFFER, (VXGLsizeiptr)size, NULL, VX_GL_STREAM_READ);
++    }
++    vx.bindBuffer(VX_GL_PIXEL_PACK_BUFFER, (VXGLuint)oldPack);
++    p->pboContext = current;
++
++    // Wait out frames Metal still draws from the old buffers.
++    for (int i = 0; i < 3; i++) {
++        dispatch_semaphore_wait(p->inFlight, DISPATCH_TIME_FOREVER);
++    }
++    ReleaseMetalBuffers(p);
++    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
++                                                                                  width:width
++                                                                                 height:height
++                                                                              mipmapped:NO];
++    td.usage = MTLTextureUsageShaderRead;
++    td.storageMode = MTLStorageModeShared;
++    for (int i = 0; i < 3; i++) {
++        p->buffers[i] = [p->device newBufferWithLength:size options:MTLResourceStorageModeShared];
++        p->textures[i] = [p->buffers[i] newTextureWithDescriptor:td offset:0 bytesPerRow:(NSUInteger)p->stride];
++    }
++    for (int i = 0; i < 3; i++) {
++        dispatch_semaphore_signal(p->inFlight);
++    }
++
++    p->frame = 0;
++    fprintf(stderr, "[VXGL] SDL: presenting %dx%d (row stride %d bytes)\n", width, height, p->stride);
++}
++
++// Shows a mapped read-back (bottom-up BGRA rows, p->stride apart).
++static void Show(SDL3VXGLWindow *p, const void *pixels)
++{
++    dispatch_semaphore_wait(p->inFlight, DISPATCH_TIME_FOREVER);
++    const NSUInteger slot = (NSUInteger)(p->frame % 3);
++    SDL_memcpy([p->buffers[slot] contents], pixels, (size_t)p->stride * p->height);
++
++    id<CAMetalDrawable> drawable = [p->layer nextDrawable];
++    if (!drawable) {
++        dispatch_semaphore_signal(p->inFlight);
++        return;
++    }
++
++    MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
++    rp.colorAttachments[0].texture = drawable.texture;
++    rp.colorAttachments[0].loadAction = MTLLoadActionDontCare;
++    rp.colorAttachments[0].storeAction = MTLStoreActionStore;
++
++    id<MTLCommandBuffer> cb = [p->queue commandBuffer];
++    id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:rp];
++    [enc setRenderPipelineState:p->pipeline];
++    [enc setFragmentTexture:p->textures[slot] atIndex:0];
++    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
++    [enc endEncoding];
++    [cb presentDrawable:drawable];
++    dispatch_semaphore_t sem = p->inFlight;
++    [cb addCompletedHandler:^(id<MTLCommandBuffer> b) {
++      dispatch_semaphore_signal(sem);
++    }];
++    [cb commit];
++}
++
++// Queues this frame's read-back, then waits for the previous one and shows it.
++static void Present(SDL3VXGLWindow *p)
++{
++    VXGLint readFB = 0, pack = 0, align = 0, rowLength = 0, skipRows = 0, skipPixels = 0;
++    vx.getIntegerv(VX_GL_READ_FRAMEBUFFER_BINDING, &readFB);
++    vx.getIntegerv(VX_GL_PIXEL_PACK_BUFFER_BINDING, &pack);
++    vx.getIntegerv(VX_GL_PACK_ALIGNMENT, &align);
++    vx.getIntegerv(VX_GL_PACK_ROW_LENGTH, &rowLength);
++    vx.getIntegerv(VX_GL_PACK_SKIP_ROWS, &skipRows);
++    vx.getIntegerv(VX_GL_PACK_SKIP_PIXELS, &skipPixels);
++
++    const int cur = (int)(p->frame % 2), prev = 1 - cur;
++    vx.bindFramebuffer(VX_GL_READ_FRAMEBUFFER, 0);
++    vx.bindBuffer(VX_GL_PIXEL_PACK_BUFFER, p->pbo[cur]);
++    vx.pixelStorei(VX_GL_PACK_ALIGNMENT, 4);
++    vx.pixelStorei(VX_GL_PACK_ROW_LENGTH, p->stride / 4);
++    vx.pixelStorei(VX_GL_PACK_SKIP_ROWS, 0);
++    vx.pixelStorei(VX_GL_PACK_SKIP_PIXELS, 0);
++    vx.readPixels(0, 0, p->width, p->height, VX_GL_BGRA, VX_GL_UNSIGNED_BYTE, NULL);
++    p->fence[cur] = vx.fenceSync(VX_GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++    vx.flush();
++
++    if (p->fence[prev]) {
++        vx.clientWaitSync(p->fence[prev], VX_GL_SYNC_FLUSH_COMMANDS_BIT, 2000000000ull);
++        vx.deleteSync(p->fence[prev]);
++        p->fence[prev] = NULL;
++        vx.bindBuffer(VX_GL_PIXEL_PACK_BUFFER, p->pbo[prev]);
++        const void *pixels = vx.mapBufferRange(VX_GL_PIXEL_PACK_BUFFER, 0,
++                                               (VXGLsizeiptr)p->stride * p->height,
++                                               VX_GL_MAP_READ_BIT);
++        if (pixels) {
++            Show(p, pixels);
++            vx.unmapBuffer(VX_GL_PIXEL_PACK_BUFFER);
++        }
++    }
++    p->frame++;
++
++    vx.bindBuffer(VX_GL_PIXEL_PACK_BUFFER, (VXGLuint)pack);
++    vx.bindFramebuffer(VX_GL_READ_FRAMEBUFFER, (VXGLuint)readFB);
++    vx.pixelStorei(VX_GL_PACK_ALIGNMENT, align);
++    vx.pixelStorei(VX_GL_PACK_ROW_LENGTH, rowLength);
++    vx.pixelStorei(VX_GL_PACK_SKIP_ROWS, skipRows);
++    vx.pixelStorei(VX_GL_PACK_SKIP_PIXELS, skipPixels);
++}
++
++// A pbuffer does not follow the window: when the window's size in pixels
++// changes, a pbuffer of the new size replaces it (the context stays current).
++static void FollowWindowSize(SDL3VXGLWindow *p, SDL_Window *window, EGLContext current)
++{
++    int w = 0, h = 0;
++    SDL_GetWindowSizeInPixels(window, &w, &h);
++    if (w <= 0 || h <= 0 || (w == p->surfaceWidth && h == p->surfaceHeight)) {
++        return;
++    }
++    const EGLint attribs[] = { EGL_WIDTH, w, EGL_HEIGHT, h, EGL_NONE };
++    EGLSurface surface = vx.CreatePbufferSurface(vx.display, p->config, attribs);
++    if (surface == EGL_NO_SURFACE) {
++        SDL_SetError("VXGL: could not create a %dx%d pbuffer (0x%X)", w, h, vx.GetError());
++        return;
++    }
++    if (!vx.MakeCurrent(vx.display, surface, surface, current)) {
++        SDL_SetError("VXGL: could not make the %dx%d pbuffer current (0x%X)", w, h, vx.GetError());
++        vx.MakeCurrent(vx.display, p->surface, p->surface, current);
++        vx.DestroySurface(vx.display, surface);
++        return;
++    }
++    vx.DestroySurface(vx.display, p->surface);
++    p->surface = surface;
++    p->surfaceWidth = w;
++    p->surfaceHeight = h;
++}
++
++static bool Cocoa_VXGL_SwapWindow(SDL_VideoDevice *_this, SDL_Window *window)
++{
++    @autoreleasepool {
++        SDL_CocoaWindowData *data = (__bridge SDL_CocoaWindowData *)window->internal;
++        SDL3VXGLWindow *p = data.vxgl;
++        EGLContext current = vx.GetCurrentContext ? vx.GetCurrentContext() : EGL_NO_CONTEXT;
++        if (!p || p->surface == EGL_NO_SURFACE || current == EGL_NO_CONTEXT) {
++            return SDL_SetError("VXGL: no current context on this window");
++        }
++        if (!p->pipeline && !CreatePresenter(p)) {
++            return false;
++        }
++
++        p->layer.displaySyncEnabled = vx.swap_interval != 0;
++        if (p->width != p->surfaceWidth || p->height != p->surfaceHeight || p->pboContext != current) {
++            ResizePresenter(p, current);
++        }
++        if (p->width > 0 && p->height > 0) {
++            Present(p);
++        }
++        FollowWindowSize(p, window, current);
++        return true;
++    }
++}
++
++static SDL_EGLSurface Cocoa_VXGL_GetEGLSurface(SDL_VideoDevice *_this, SDL_Window *window)
++{
++    SDL_CocoaWindowData *data = (__bridge SDL_CocoaWindowData *)window->internal;
++    SDL3VXGLWindow *p = data.vxgl;
++    return p ? (SDL_EGLSurface)p->surface : NULL;
++}
++
++void Cocoa_VXGL_Install(SDL_VideoDevice *device)
++{
++    vx.display = EGL_NO_DISPLAY;
++    device->GL_LoadLibrary = Cocoa_VXGL_LoadLibrary;
++    device->GL_GetProcAddress = Cocoa_VXGL_GetProcAddress;
++    device->GL_UnloadLibrary = Cocoa_VXGL_UnloadLibrary;
++    device->GL_CreateContext = Cocoa_VXGL_CreateContext;
++    device->GL_MakeCurrent = Cocoa_VXGL_MakeCurrent;
++    device->GL_SetSwapInterval = Cocoa_VXGL_SetSwapInterval;
++    device->GL_GetSwapInterval = Cocoa_VXGL_GetSwapInterval;
++    device->GL_SwapWindow = Cocoa_VXGL_SwapWindow;
++    device->GL_DestroyContext = Cocoa_VXGL_DestroyContext;
++    device->GL_GetEGLSurface = Cocoa_VXGL_GetEGLSurface;
++    device->gl_allow_no_surface = true;
++}
++
++#endif // SDL_VIDEO_DRIVER_COCOA && SDL_VIDEO_METAL
+--- a/src/video/cocoa/SDL_cocoawindow.h
++++ b/src/video/cocoa/SDL_cocoawindow.h
+@@ -160,6 +160,9 @@
+ #ifdef SDL_VIDEO_OPENGL_EGL
+ @property(nonatomic) EGLSurface egl_surface;
+ #endif
++#ifdef SDL_VIDEO_METAL
++@property(nonatomic) id vxgl; // VXGL: the window's pbuffer and presenter (SDL_cocoavxgl.m)
++#endif
+ @end
+ 
+ extern bool b_inModeTransition;

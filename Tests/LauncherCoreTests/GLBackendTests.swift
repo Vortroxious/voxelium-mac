@@ -36,7 +36,8 @@ import Testing
         let cache = URL(fileURLWithPath: "/data/cache/mesa-shader-cache/zink-kosmickrisp")
         let c = try GLBackend.zinkKosmicKrisp.configuration(layer: layer, shaderCache: cache)
         let d = layer.directory.path
-        #expect(c.jvm == ["-Dorg.lwjgl.glfw.libname=\(d)/libglfw.dylib", "-Dorg.lwjgl.opengl.libname=\(d)/libGL_mesa.dylib"])
+        #expect(c.jvm == ["-Dorg.lwjgl.glfw.libname=\(d)/libglfw.dylib", "-Dorg.lwjgl.sdl.libname=\(d)/libSDL3.dylib",
+                          "-Dorg.lwjgl.opengl.libname=\(d)/libGL_mesa.dylib"])
         #expect(c.environment["VXGL_EGL_LIBRARY"] == "\(d)/libEGL_mesa.dylib")
         #expect(c.environment["ZINK_VULKAN_LIBRARY"] == "\(d)/libvulkan_kosmickrisp.dylib")
         #expect(c.environment["GALLIUM_DRIVER"] == "zink" && c.environment["MESA_LOADER_DRIVER_OVERRIDE"] == "zink")
@@ -50,14 +51,26 @@ import Testing
         }
     }
 
-    @Test func layerNeedsAGLFWVersion() throws {
+    @Test func layerRunsGLFWAndSDL3Versions() throws {
         // 1.20.1 opens its window with GLFW; 26.3 with SDL3.
         let glfw = try VersionInfo.decode(Fixture.data("1.20.1"))
         let sdl = try VersionInfo.decode(Fixture.data("26.3"))
+        #expect(GameWindowLibrary(glfw) == .glfw)
+        #expect(GameWindowLibrary(sdl) == .sdl3)
         try GameLauncher.check(backend: .zinkKosmicKrisp, for: glfw)
+        try GameLauncher.check(backend: .zinkKosmicKrisp, for: sdl)
         try GameLauncher.check(backend: .appleGL, for: sdl)
-        #expect(throws: GameLauncherError.backendNeedsGLFW(backend: .zinkKosmicKrisp, version: "26.3")) {
-            try GameLauncher.check(backend: .zinkKosmicKrisp, for: sdl)
+        // 26.x is asked for OpenGL on the layer; GLFW versions and Apple GL get nothing.
+        #expect(GLBackend.zinkKosmicKrisp.gameArguments(for: sdl) == ["--graphicsBackend", "opengl"])
+        #expect(GLBackend.zinkKosmicKrisp.gameArguments(for: glfw).isEmpty)
+        #expect(GLBackend.appleGL.gameArguments(for: sdl).isEmpty)
+    }
+
+    @Test func layerRefusesLWJGL2Versions() throws {
+        let old = try VersionInfo.decode(Fixture.data("1.12.2"))
+        #expect(GameWindowLibrary(old) == .other)
+        #expect(throws: GameLauncherError.backendNeedsLWJGL3(backend: .zinkKosmicKrisp, version: "1.12.2")) {
+            try GameLauncher.check(backend: .zinkKosmicKrisp, for: old)
         }
     }
 
@@ -69,10 +82,12 @@ import Testing
                               gameArguments: [], requiredJavaMajor: 21, missingFiles: [])
         let java = JavaRuntime(name: "t", home: URL(fileURLWithPath: "/j"), javaVersion: "21", majorVersion: 21, osName: nil, osArch: nil, libjvm: nil)
         let cmd = try GameCommandBuilder.command(plan: plan, java: java, gameDirectory: dir.url, maxMemoryMB: 4096,
-                                                 backendJVM: c.jvm, backendEnvironment: c.environment, baseEnvironment: [:])
+                                                 backendJVM: c.jvm, backendEnvironment: c.environment,
+                                                 backendGameArguments: ["--graphicsBackend", "opengl"], baseEnvironment: [:])
         let mainIndex = try #require(cmd.arguments.firstIndex(of: plan.mainClass))
         let glfwIndex = try #require(cmd.arguments.firstIndex(of: c.jvm[0]))
         #expect(glfwIndex < mainIndex)
+        #expect(Array(cmd.arguments.suffix(2)) == ["--graphicsBackend", "opengl"])
         #expect(cmd.environment["VXGL_EGL_LIBRARY"] == c.environment["VXGL_EGL_LIBRARY"])
     }
 

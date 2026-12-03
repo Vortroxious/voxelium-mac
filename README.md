@@ -31,7 +31,8 @@ bash scripts/vxl.sh launch 26.3
 - `vxl.sh` is the command-line launcher. Its commands include `list-versions`, `install <id> [--mirror DIR]`, `java`, `login`, `whoami` and `launch <id> [--dry-run]`.
 - `build-mesa.sh` and `test-layer.sh` build Mesa (Zink + KosmicKrisp) and run the GL conformance test.
 - `build-glfw.sh` builds the patched GLFW 3.5.1 (`patches/glfw/`); `package-layer.sh` puts it and Mesa together in `build/vxgl/`, which `build-app.sh` copies into the app.
-- `test-glfw.sh` opens a window through the patched GLFW on both paths; `test-lwjgl.sh` does the same through Minecraft 1.21.11's LWJGL (needs a JDK for `javac`).
+- `build-sdl3.sh` builds the patched SDL 3.4.22 (`patches/sdl3/`) for 26.x; `package-layer.sh` adds it to the layer too.
+- `test-glfw.sh` and `test-sdl.sh` open a window through the patched GLFW and SDL3 on both paths; `test-lwjgl.sh` does the same through Minecraft 1.21.11's LWJGL (GLFW) and 26.3's (SDL3) (needs a JDK for `javac`).
 - `watch-game.sh` logs a running Minecraft's memory (footprint, resident, GPU) every 30 s to `build/logs/memory/` and prints whether it still grows after the first 5 minutes. Start it, then press Play.
 - `vxl.sh launch <id> --backend zink-kosmickrisp` launches on the GL layer from the command line.
 

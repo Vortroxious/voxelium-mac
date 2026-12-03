@@ -72,18 +72,19 @@ public struct GameLauncher: Sendable {
         let java = try await self.java(major: Self.javaMajor(for: resolved.info), installIfMissing: installJava, onEvent: onEvent)
         let command = try GameCommandBuilder.command(
             plan: plan, java: java, gameDirectory: gameDir, maxMemoryMB: maxMemoryMB,
-            backendJVM: backendConfig.jvm, backendEnvironment: backendConfig.environment)
+            backendJVM: backendConfig.jvm, backendEnvironment: backendConfig.environment,
+            backendGameArguments: backend.gameArguments(for: resolved.info))
         return Prepared(version: resolved, plan: plan, java: java, command: command,
                         secrets: [identity.accessToken])
     }
 
-    /// The VXGL layer reaches the game through GLFW. Minecraft 26.x makes its window
-    /// with SDL3 instead, which the layer does not patch yet.
+    /// The VXGL layer reaches the game through its window library: the patched GLFW
+    /// (up to 1.21.x) or SDL3 (26.x). LWJGL 2 versions have neither.
     public static func check(backend: GLBackend, for version: VersionInfo) throws {
         guard backend.needsLayer else { return }
-        let names = version.libraries.map(\.name)
-        let glfw = names.contains { $0.hasPrefix("org.lwjgl:lwjgl-glfw:") }
-        if !glfw { throw GameLauncherError.backendNeedsGLFW(backend: backend, version: version.id) }
+        if GameWindowLibrary(version) == .other {
+            throw GameLauncherError.backendNeedsLWJGL3(backend: backend, version: version.id)
+        }
     }
 
     /// Starts the prepared game, logging to `logs/game-<version>-<time>.log`.
@@ -101,13 +102,13 @@ public struct GameLauncher: Sendable {
 public enum GameLauncherError: Error, Equatable, CustomStringConvertible {
     case forgeNotYet
     case layerMissing
-    case backendNeedsGLFW(backend: GLBackend, version: String)
+    case backendNeedsLWJGL3(backend: GLBackend, version: String)
     public var description: String {
         switch self {
         case .forgeNotYet: "Forge and NeoForge can't be launched on the Mac yet. Fabric, Quilt and vanilla can."
         case .layerMissing: "Voxelium's GL layer isn't in this build. Choose Apple OpenGL 4.1 in Settings → Renderer."
-        case .backendNeedsGLFW(let backend, let version):
-            "\(version) makes its window with SDL3, which \(backend.shortName) doesn't support yet. Choose Apple OpenGL 4.1 in Settings → Renderer, or play a version up to 1.21.11."
+        case .backendNeedsLWJGL3(let backend, let version):
+            "\(version) uses LWJGL 2, which \(backend.shortName) doesn't support. Choose Apple OpenGL 4.1 in Settings → Renderer, or play 1.13 or newer."
         }
     }
 }

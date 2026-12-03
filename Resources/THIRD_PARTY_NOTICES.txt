@@ -12,5 +12,7 @@ Downloaded at run time, not bundled:
 - LWJGL (BSD-3-Clause) and its macOS natives, as listed by Mojang.
 
 Bundled with the GL layer (from M2 on):
-- Mesa (Zink, EGL, KosmicKrisp): MIT and other permissive licences; the full
-  texts are in Contents/Resources/mesa/LICENSES of builds that include it.
+- Mesa (Zink, EGL, KosmicKrisp): MIT and other permissive licences.
+- GLFW 3.5.1 (zlib/libpng), altered: patches/glfw in the source repository.
+- SDL 3.4.22 (zlib), altered: patches/sdl3 in the source repository.
+The full licence texts are in Contents/Resources/vxgl-licenses.

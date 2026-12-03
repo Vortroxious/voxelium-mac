@@ -1,13 +1,14 @@
 import Foundation
 
-/// Where Voxelium's GL layer lives: the patched GLFW (`scripts/build-glfw.sh`) and
-/// Mesa's Zink, EGL, libGL and KosmicKrisp (`scripts/build-mesa.sh`), side by side.
+/// Where Voxelium's GL layer lives: the patched GLFW (`scripts/build-glfw.sh`) and SDL3
+/// (`scripts/build-sdl3.sh`), and Mesa's Zink, EGL, libGL and KosmicKrisp
+/// (`scripts/build-mesa.sh`), side by side.
 /// In the app that is `Contents/Frameworks/vxgl`; while developing, `VXGL_LAYER_DIR`
 /// (set by `scripts/vxl.sh` and `scripts/run-app.sh` to `build/vxgl`).
 public struct GLLayer: Sendable, Equatable {
     public let directory: URL
 
-    public static let files = ["libglfw.dylib", "libEGL_mesa.dylib", "libGL_mesa.dylib", "libvulkan_kosmickrisp.dylib"]
+    public static let files = ["libglfw.dylib", "libSDL3.dylib", "libEGL_mesa.dylib", "libGL_mesa.dylib", "libvulkan_kosmickrisp.dylib"]
 
     /// nil unless every library of the layer is in `directory`.
     public init?(directory: URL, fileManager: FileManager = .default) {
@@ -35,7 +36,7 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
     /// Apple's own OpenGL 4.1 on Metal, through Mojang's LWJGL natives (backend A).
     case appleGL = "apple-gl"
     /// VXGL: OpenGL 4.6 from Mesa Zink on KosmicKrisp (Vulkan on Metal), in a window
-    /// of the patched GLFW (backend B).
+    /// of the patched GLFW (up to 1.21.x) or SDL3 (26.x) (backend B).
     case zinkKosmicKrisp = "zink-kosmickrisp"
 
     public var displayName: String {
@@ -54,6 +55,14 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
 
     public var needsLayer: Bool { self != .appleGL }
 
+    /// Game arguments this backend adds for `version`. Minecraft 26.x can draw with
+    /// Vulkan or OpenGL; the layer is OpenGL, so it is asked for explicitly
+    /// (`--graphicsBackend` overrides options.txt, read from client.jar e877b6a0).
+    public func gameArguments(for version: VersionInfo) -> [String] {
+        guard needsLayer, GameWindowLibrary(version) == .sdl3 else { return [] }
+        return ["--graphicsBackend", "opengl"]
+    }
+
     /// The JVM arguments and environment that select this backend.
     /// `shaderCache` is Mesa's shader cache folder for this backend.
     public func configuration(layer: GLLayer?, shaderCache: URL) throws -> (jvm: [String], environment: [String: String]) {
@@ -63,11 +72,12 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
         case .zinkKosmicKrisp:
             guard let layer else { throw GameLauncherError.layerMissing }
             return ([
-                // LWJGL loads these instead of Mojang's GLFW and Apple's OpenGL.
+                // LWJGL loads these instead of Mojang's GLFW or SDL3 and Apple's OpenGL.
                 "-Dorg.lwjgl.glfw.libname=\(layer.path("libglfw.dylib"))",
+                "-Dorg.lwjgl.sdl.libname=\(layer.path("libSDL3.dylib"))",
                 "-Dorg.lwjgl.opengl.libname=\(layer.path("libGL_mesa.dylib"))",
             ], [
-                // The patched GLFW makes its contexts with Mesa's surfaceless EGL…
+                // The patched GLFW and SDL3 make their contexts with Mesa's surfaceless EGL…
                 "VXGL_EGL_LIBRARY": layer.path("libEGL_mesa.dylib"),
                 // …which runs Zink on KosmicKrisp.
                 "MESA_LOADER_DRIVER_OVERRIDE": "zink",
@@ -81,6 +91,27 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
                 "MESA_SHADER_CACHE_DIR": shaderCache.path,
                 "LIBGL_ALWAYS_SOFTWARE": "0",
             ])
+        }
+    }
+}
+
+/// The library a Minecraft version opens its window with, from its LWJGL modules.
+public enum GameWindowLibrary: Sendable, Equatable {
+    /// GLFW (LWJGL 3, Minecraft 1.13 to 1.21.x).
+    case glfw
+    /// SDL3 (LWJGL 3.4, Minecraft 26.x).
+    case sdl3
+    /// Neither: LWJGL 2 (Minecraft up to 1.12.2), which the layer does not reach.
+    case other
+
+    public init(_ version: VersionInfo) {
+        let names = version.libraries.map(\.name)
+        if names.contains(where: { $0.hasPrefix("org.lwjgl:lwjgl-sdl:") }) {
+            self = .sdl3
+        } else if names.contains(where: { $0.hasPrefix("org.lwjgl:lwjgl-glfw:") }) {
+            self = .glfw
+        } else {
+            self = .other
         }
     }
 }

@@ -1,6 +1,6 @@
 # PLAN: a Minecraft: Java Edition launcher for macOS with its own GL layer
 
-Status: **approved 2026-12-03. M0 and M1 done** (M1 minus the side-by-side iOS screenshots). **M2 in progress:** vanilla 1.21.11 reaches a world on backend B; the 30-minute run, 26.3 (SDL3) and the faster presenter are still to do (see docs/ENGINEERING_LOG.md).
+Status: **approved 2026-12-03. M0 and M1 done** (M1 minus the side-by-side iOS screenshots). **M2 in progress:** vanilla 1.21.11 reaches a world on backend B; the patched SDL3 for 26.x passes its window and LWJGL tests. A 26.3 game run, the 30-minute run and the faster presenter are still to do (see docs/ENGINEERING_LOG.md).
 Written 2026-12-03 on an Apple M4 (16 GB) running macOS 27.0, with Xcode 27.2 and Swift 6.4.2.
 The research behind it is in [docs/RESEARCH_TRANSLATION_LAYERS.md](docs/RESEARCH_TRANSLATION_LAYERS.md).
 

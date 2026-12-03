@@ -119,4 +119,17 @@
 - `scripts/test-lwjgl.sh` (1.21.11's LWJGL 3.3.3 on Temurin 21, no game): on the layer, `GL.createCapabilities()` gives GL 4.6 core with `OpenGL43` and `OpenGL46`, 0 GL errors.
 - **Vanilla 1.21.11 on backend B, from the app, with the user's account:** `[VXGL] Presenting Mesa EGL 1.5 (surfaceless) through Metal on Apple M4`, title screen at 5 s, world joined at 14 s, saved and quit at 38 s, exit 0, no warnings or errors from the game. The user's first try ran on Apple GL because the renderer setting was still on Apple GL; the Play card now shows the renderer.
 
-**M2 exit check: not met yet.** Still to do: the 30-minute run with flat memory (the logger, `scripts/watch-game.sh`, is ready; it needs a real 30-minute session by the user), 26.3 through a patched SDL3, and the conformance scenes through the game's own window path.
+## 2026-12-03: M2, second part (SDL3 for 26.x)
+
+- **How 26.3 opens its OpenGL window** (client.jar, `com.mojang.renderpearl.backend.opengl.GlBackend`): `SDL_GL_LoadLibrary(<path of LWJGL's GL library>)`, then a check that `SDL_GL_GetProcAddress("glGetError")` equals LWJGL's own `glGetError` (else "glGetError mismatch" and no OpenGL), then GL 3.3 core forward-compatible with an sRGB-capable framebuffer, and `SDL_CreateWindow(…, SDL_WINDOW_OPENGL)` without high pixel density. It never enables `GL_FRAMEBUFFER_SRGB`. On the Mac it found a Vulkan device and still chose OpenGL itself (M1 log).
+- **SDL 3.4.22**, the newest stable release (checked today; Mojang bundles 3.4.14, and SDL keeps its ABI within 3.x). `patches/sdl3/0001` adds `src/video/cocoa/SDL_cocoavxgl.m`, a Cocoa GL backend chosen when `VXGL_EGL_LIBRARY` is set:
+  - `SDL_GL_LoadLibrary(path)` loads that GL library (else `VXGL_GL_LIBRARY`, else `libGL_mesa.dylib` next to EGL), and `SDL_GL_GetProcAddress` looks there first, so the `glGetError` check passes; Mesa's EGL is loaded from `VXGL_EGL_LIBRARY` on `EGL_PLATFORM_SURFACELESS_MESA`.
+  - Contexts are EGL contexts with SDL's attributes (version, profile, forward-compatible, debug, robust, sharing). A window's default framebuffer is a pbuffer the size of the window in pixels, replaced when that changes.
+  - `SDL_GL_SwapWindow` presents like the GLFW patch (two pixel-pack buffers with fences, three shared Metal buffers, at most two frames queued) into an SDL Metal view (`SDL_Metal_CreateView`), which already follows the window's size. The swap interval maps to `displaySyncEnabled`.
+  - Unset, SDL is stock (the `stock` runs).
+  - `scripts/build-sdl3.sh` builds it with CMake 4.4.4 (`tools/cmake`, copied from the iOS work), audio off (Minecraft uses OpenAL and starts SDL with video only).
+- **Launcher:** the layer now includes `libSDL3.dylib`; backend B adds `-Dorg.lwjgl.sdl.libname` and, for versions with `lwjgl-sdl`, `--graphicsBackend opengl`. Only LWJGL 2 versions (no GLFW, no SDL) are refused. 134 tests pass.
+- **Results:** `scripts/test-sdl.sh` passes on both paths (same `glGetError` address, GL 4.6 core on Zink-KK, resize followed, pixels right; `build/screenshots/sdl-vxgl.png`). `scripts/test-lwjgl.sh` now also runs 26.3's LWJGL 3.4.3 with SDL3 on Temurin 25 the way `GlBackend` does: both paths pass, GL 4.6 core with `OpenGL43`/`OpenGL46` on the layer.
+- **Finding:** uncapped frames on the layer take about 16 ms at 1280×720 too, as at 2560×1440 in the GLFW test. The floor is a wait, not the size of the copy (KNOWN_ISSUES).
+
+**M2 exit check: not met yet.** Still to do: 26.3 in a game on the layer (needs the user's account), the 30-minute run with flat memory (`scripts/watch-game.sh` is ready; it needs a real 30-minute session by the user), and the conformance scenes through the game's own window path.
