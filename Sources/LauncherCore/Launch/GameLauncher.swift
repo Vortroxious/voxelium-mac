@@ -56,12 +56,10 @@ public struct GameLauncher: Sendable {
         backend: GLBackend = .appleGL,
         resolution: (width: Int, height: Int)? = nil,
         installJava: Bool = true,
+        setUpLoader: Bool = true,
         onEvent: (@Sendable (Event) -> Void)? = nil
     ) async throws -> Prepared {
         let resolved = try VersionResolver(paths: paths).resolve(versionID)
-        // Forge/NeoForge need their installer processors run first (ForgeLaunch);
-        // that comes with mod-loader support on the Mac, after M1.
-        if ForgeLaunch.processorPlan(for: resolved, paths: paths) != nil { throw GameLauncherError.forgeNotYet }
         // Modded versions keep their mods, packs and saves in their own folder; vanilla
         // versions share the game folder (as Voxelium for iOS).
         let gameDir = resolved.isModded ? try paths.instanceDir(versionID) : paths.gameDir
@@ -70,6 +68,19 @@ public struct GameLauncher: Sendable {
         let backendConfig = try backend.configuration(
             layer: layer, shaderCache: paths.shaderCacheDir.appendingPathComponent(backend.rawValue, isDirectory: true))
         let java = try await self.java(major: Self.javaMajor(for: resolved.info), installIfMissing: installJava, onEvent: onEvent)
+        // Forge/NeoForge: their installer processors run once, before the first launch.
+        if let loaderPlan = ForgeLaunch.processorPlan(for: resolved, paths: paths) {
+            if setUpLoader && !ForgeInstaller.processorsDone(loaderPlan) {
+                onEvent?(.status("Setting up the mod loader (first launch only)…"))
+                let log = paths.logsDir.appendingPathComponent("loader-setup-\(versionID).log")
+                try await ForgeProcessors.run(plan: loaderPlan, java: java, log: log) { i, n, name in
+                    onEvent?(.status("Setting up the mod loader: step \(i) of \(n) (\(name))…"))
+                }
+            }
+            // FML's early loading window is a second GLFW window and context made on
+            // another thread; on the GL layer the game's window is the only one.
+            if backend.needsLayer { try ForgeLaunch.disableEarlyWindow(gameDirectory: gameDir) }
+        }
         let command = try GameCommandBuilder.command(
             plan: plan, java: java, gameDirectory: gameDir, maxMemoryMB: maxMemoryMB,
             backendJVM: backendConfig.jvm, backendEnvironment: backendConfig.environment,
@@ -100,12 +111,10 @@ public struct GameLauncher: Sendable {
 }
 
 public enum GameLauncherError: Error, Equatable, CustomStringConvertible {
-    case forgeNotYet
     case layerMissing
     case backendNeedsLWJGL3(backend: GLBackend, version: String)
     public var description: String {
         switch self {
-        case .forgeNotYet: "Forge and NeoForge can't be launched on the Mac yet. Fabric, Quilt and vanilla can."
         case .layerMissing: "Voxelium's GL layer isn't in this build. Choose Apple OpenGL 4.1 in Settings → Renderer."
         case .backendNeedsLWJGL3(let backend, let version):
             "\(version) uses LWJGL 2, which \(backend.shortName) doesn't support. Choose Apple OpenGL 4.1 in Settings → Renderer, or play 1.13 or newer."

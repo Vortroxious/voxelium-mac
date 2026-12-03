@@ -15,10 +15,15 @@ usage: vxl <command> [args] [--root DIR]
   login                              Microsoft sign-in in your browser (tokens go to the Keychain)
   whoami | logout
   launch <id> [--memory MB] [--dry-run] [--width W --height H] [--backend B]
-                                     B: apple-gl (default) or zink-kosmickrisp (the GL layer,
-                                     from $VXGL_LAYER_DIR or the app's Frameworks/vxgl)
-  loaders <fabric|quilt> <mc>        loader builds for a Minecraft version
-  install-loader <fabric|quilt> <mc> [build]
+                                     B: apple-gl (default), zink-kosmickrisp or zink-moltenvk
+                                     (the GL layer, from $VXGL_LAYER_DIR or the app's
+                                     Frameworks/vxgl)
+  loaders <fabric|quilt|forge|neoforge> <mc>   loader builds for a Minecraft version
+  install-loader <fabric|quilt|forge|neoforge> <mc> [build]
+  setup-loader <id>                  runs a Forge/NeoForge version's installer processors
+                                     (otherwise done at its first launch)
+  mod-add <id> <modrinth-project>... newest compatible Modrinth version, with its required
+                                     dependencies, into the version's mods folder
   inspect <mods|resourcepacks|shaderpacks> <file>...
 Root: --root, else $VXL_ROOT, else ~/Library/Application Support/Voxelium for Mac.
 """
@@ -50,6 +55,16 @@ func paths() throws -> AppPaths {
 }
 func formatBytes(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
 func fail(_ msg: String) -> Never { FileHandle.standardError.write(Data("vxl: \(msg)\n".utf8)); exit(1) }
+
+/// The Modrinth loader id of a modded version (as the app's loader badge).
+func loaderID(_ r: ResolvedVersion) -> String? {
+    guard r.isModded else { return nil }
+    if r.info.mainClass.hasPrefix("net.fabricmc") { return "fabric" }
+    if r.info.mainClass.hasPrefix("org.quiltmc") { return "quilt" }
+    if r.chain.contains(where: { $0.hasPrefix("neoforge-") }) { return "neoforge" }
+    if r.chain.contains(where: { $0.contains("-forge-") }) { return "forge" }
+    return nil
+}
 
 func printReport(_ report: DownloadReport) {
     let counts = report.outcomes.values.reduce(into: [String: Int]()) { c, o in
@@ -146,7 +161,7 @@ do {
         let size = arg("--width").flatMap(Int.init).flatMap { w in arg("--height").flatMap(Int.init).map { (w, $0) } }
         let prepared = try await launcher.prepare(
             versionID: id, identity: identity, maxMemoryMB: arg("--memory").flatMap(Int.init) ?? 4096, backend: backend, resolution: size,
-            installJava: !argv.contains("--dry-run")
+            installJava: !argv.contains("--dry-run"), setUpLoader: !argv.contains("--dry-run")
         ) { event in
             switch event {
             case .status(let s): print(s)
@@ -183,6 +198,38 @@ do {
         let (id, report) = try await installer.installLoader(loader, minecraft: mc, version: build, progress: progressPrinter())
         print("\(id):"); printReport(report)
         if !report.succeeded { exit(1) }
+
+    case "setup-loader":
+        guard let id = rest.first else { print(usage); exit(2) }
+        let resolved = try VersionResolver(paths: p).resolve(id)
+        guard let plan = ForgeLaunch.processorPlan(for: resolved, paths: p) else { print("\(id) has nothing to set up"); break }
+        if ForgeInstaller.processorsDone(plan) { print("\(id) is set up already"); break }
+        let java = try await GameLauncher(paths: p).java(major: GameLauncher.javaMajor(for: resolved.info), installIfMissing: true)
+        let log = p.logsDir.appendingPathComponent("loader-setup-\(id).log")
+        let start = Date()
+        try await ForgeProcessors.run(plan: plan, java: java, log: log) { i, n, name in print("step \(i)/\(n) \(name)") }
+        print("\(id) set up in \(Int(Date().timeIntervalSince(start))) s on Java \(java.javaVersion); log: \(log.path)")
+
+    case "mod-add":
+        guard rest.count >= 2 else { print(usage); exit(2) }
+        let id = rest[0]
+        let resolved = try VersionResolver(paths: p).resolve(id)
+        guard let loader = loaderID(resolved) else { fail("\(id) has no mod loader") }
+        let mc = resolved.baseVersionID
+        let manager = ContentManager(gameDirectory: try p.instanceDir(id))
+        let modrinth = ModrinthInstaller()
+        for project in rest.dropFirst() {
+            let versions = try await modrinth.api.versions(project: project, loaders: [loader], gameVersion: mc)
+            guard let version = ModrinthAPI.preferred(versions) else { fail("\(project) has no \(loader) build for \(mc)") }
+            let installed = try await modrinth.installedProjects(manager, kind: .mods)
+            let plan = try await modrinth.plan(version, title: project, kind: .mods, gameVersion: mc, gameLoader: loader,
+                                               installed: Set(installed.keys), installedModIDs: manager.installedModIDs())
+            if !plan.unavailable.isEmpty { fail("\(project): no build of \(plan.unavailable.joined(separator: ", ")) for \(mc)") }
+            let report = try await modrinth.install(plan, kind: .mods, into: manager, replacing: installed)
+            for item in plan.items { print("\(item.title) \(item.version.versionNumber)\(item.isDependency ? " (dependency)" : "")") }
+            printReport(report)
+            if !report.succeeded { exit(1) }
+        }
 
     case "inspect":
         guard rest.count >= 2, let kind = ContentKind(rawValue: rest[0]) else { print(usage); exit(2) }
