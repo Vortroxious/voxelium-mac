@@ -57,3 +57,43 @@
 **M0 exit check: met.** The conformance CLI gets GL 4.6 through Zink on KosmicKrisp on this M4. The compute SSBO scene passes, and so does every other applicable scene. Geometry-shader support is measured: present.
 
 **Not done in M0:** ANGLE was not built, because the download is over 2 GB and the user needs to agree first. The MoltenVK backend (C) is M3.
+
+## 2026-12-03: M1 (launcher on native GL)
+
+- **LauncherCore** is VoxeliumCore from Voxelium for iOS (zalithios `218ba52`), copied with a provenance header on each file. It is a SwiftPM package at the repo root.
+  - Left out: JIT, Mach-O checks, on-screen controls, offline identity, path migration and the GLES renderer choice.
+  - Rules are evaluated as `osx` with `arm64` or `x86_64` and the macOS version.
+  - Mojang's LWJGL is used as shipped: 1.19+ `natives-macos(-arm64)` jars go on the classpath and LWJGL unpacks them into `natives/lwjgl`. Legacy `natives` maps (1.18 and older) are still skipped.
+  - The planner tests now expect the Mac counts, recomputed by an independent Python script: 1.20.1 has 58 libraries, 14 of them natives; 1.12.2 has 32.
+- **Java** (`JavaDownloads`, `JavaInstaller`) asks Adoptium's v3 API (Temurin, JRE, mac) or, for Java 8 on Apple Silicon, Azul's metadata API (Zulu) for the newest GA build when installing.
+  - Each download is checked against its published SHA-256 and unpacked with `/usr/bin/tar`. `Contents/Home` moves to `runtimes/<vendor>-<major>-jre`.
+  - Installed today: Temurin 25.0.5.1+2 (56 MB) and 21.0.13.1+2 (48 MB).
+- **Launching** (`GameLauncher`, `GameCommandBuilder`, `GameProcess`) runs the game as its own Java process. It starts with `-Xmx`/`-Xms`, then the backend's arguments and the version JSON's own JVM arguments (which include `-XstartOnFirstThread`).
+  - `JAVA_TOOL_OPTIONS` and `_JAVA_OPTIONS` are cleared.
+  - The access token is redacted in every log.
+  - The game's raw output goes to `logs/game-<id>-<time>.log`. A log4j XML parser turns it into readable lines.
+- **Accounts:** `AccountStore` keeps the Microsoft account in the login Keychain (`io.github.voxelium.mac.microsoft`).
+  - The app signs in with `ASWebAuthenticationSession` (Live web sign-in, client `00000000402b5328`), as on iOS.
+  - `vxl login` prints the sign-in URL and reads back the redirect address.
+- **Local mirror:** `DownloadManager.mirrors` copies a file from another game folder only when its SHA-1 matches Mojang's, and checks it again after copying.
+  - At about 30 KB/s, downloading 26.3 and 1.21.11 again would have taken hours.
+  - From Voxelium for iOS's `build/gamedata/minecraft` (read only), 26.3 got 5,048 files from the mirror and 184 downloaded (the macOS natives among them); 1.21.11 got 80 from the mirror and 29 downloaded. No failures.
+- **`vxl`** is the CLI, adapted from voxelium-cli. `scripts/vxl.sh` points it at `game/`.
+- **The app** (`Sources/VoxeliumMac`) is the iOS screens copied and adapted, with the same theme, 25 accents, components and wording. The changes are listed in PLAN.md §3b:
+  - a sidebar in the tab bar's order, drawn in the accent colours (a `List` selection would be system blue);
+  - borderless buttons app-wide, because SwiftUI on the Mac draws push buttons where iOS draws tinted text;
+  - Go ⌘1–⌘4 and Game ▸ Stop (⌘.);
+  - Microsoft-only Accounts;
+  - Settings → Game has memory only, up to half of the Mac's RAM, 4 GB by default (resolution and large interface are iOS full-screen settings);
+  - new Renderer and Mac Diagnostics pages;
+  - zipped worlds offer Share… and Show in Finder.
+  - `scripts/build-app.sh` makes an ad-hoc signed `build/app/Voxelium.app`. Screenshots are in `build/screenshots/`.
+
+### Results (2026-12-03)
+
+- `swift test`: 125 tests in 27 suites pass. These include new tests for the Java APIs, unpacking a real tarball, the command and process, the mirror and the log4j parser.
+- **26.3 on Apple GL 4.1 works end to end from the app.**
+  - The user signed in with Microsoft and pressed Play.
+  - The game logged `Using graphics backend OpenGL, using drivers: 4.1 Metal - 91.7`, after finding a Vulkan device (MoltenVK, which Mojang ships).
+  - The user created a single-player world, played, saved and quit. Exit status 0.
+- Found while testing: a rebuilt ad-hoc app can't read the Keychain item from the build before (KNOWN_ISSUES).

@@ -129,3 +129,24 @@ import Testing
         var all: [String] { lock.withLock { lines } }
     }
 }
+
+@Suite struct Log4jLinesTests {
+    @Test func eventsBecomeReadableLines() {
+        var p = Log4jLines()
+        let xml = """
+        <log4j:Event logger="net.minecraft.client.Minecraft" timestamp="1796294806104" level="INFO" thread="Render thread">
+          <log4j:Message><![CDATA[Backend library: LWJGL version 3.4.3+4]]></log4j:Message>
+        </log4j:Event>
+        Plain JVM output
+        <log4j:Event logger="x" timestamp="1" level="ERROR" thread="main">
+          <log4j:Message><![CDATA[Boom]]></log4j:Message>
+          <log4j:Throwable><![CDATA[java.lang.IllegalStateException: bad
+        \tat a.b(C.java:1)
+        ]]></log4j:Throwable>
+        </log4j:Event>
+        """
+        let out = xml.split(separator: "\n", omittingEmptySubsequences: false).flatMap { p.feed(String($0)) }
+        #expect(out == ["[INFO] Render thread: Backend library: LWJGL version 3.4.3+4", "Plain JVM output",
+                        "[ERROR] main: Boom", "java.lang.IllegalStateException: bad", "\tat a.b(C.java:1)", ""])
+    }
+}

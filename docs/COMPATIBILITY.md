@@ -1,6 +1,6 @@
 # Compatibility
 
-Living table: one row per test run. Fill it in at M2–M4. Nothing has been tested in this project yet.
+Living table: one row per test run. The shader-pack matrix gets filled in at M2–M4.
 
 Backends (see PLAN.md §4):
 - **A**: native Apple GL 4.1
@@ -31,6 +31,7 @@ Results:
 
 | MC | Loader | Backend | Result | Date | Notes |
 |---|---|---|---|---|---|
+| 26.3 | Vanilla | A | OK | 2026-12-03 | Apple M4, macOS 27.0, Temurin 25.0.5.1. Launched from the app with a Microsoft account. Created a single-player world, played, saved and quit (exit 0). The game picks OpenGL itself (`4.1 Metal - 91.7`), although it found a Vulkan device. |
 
 ## Conformance scenes (vxgl-conformance)
 

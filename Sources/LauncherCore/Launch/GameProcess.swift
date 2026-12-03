@@ -60,13 +60,15 @@ public enum GameCommandBuilder {
     }
 }
 
-/// A running game: output goes line by line to `onLine` and to `logFile`.
+/// A running game: its raw output goes to `logFile`; readable lines (log4j XML
+/// turned into "[LEVEL] thread: message") go to `onLine` and `recentLines`.
 public final class GameProcess: @unchecked Sendable {
     public let command: GameCommand
     public let logFile: URL
     private let process = Process()
     private let lock = NSLock()
     private var partial = Data()
+    private var log4j = Log4jLines()
     private var tail: [String] = []
     private var handle: FileHandle?
     private var exitContinuation: CheckedContinuation<Int32, Never>?
@@ -145,7 +147,7 @@ public final class GameProcess: @unchecked Sendable {
             partial.append(data)
             var out: [String] = []
             while let nl = partial.firstIndex(of: 0x0A) {
-                out.append(String(decoding: partial[partial.startIndex..<nl], as: UTF8.self))
+                out += log4j.feed(String(decoding: partial[partial.startIndex..<nl], as: UTF8.self))
                 partial.removeSubrange(partial.startIndex...nl)
             }
             remember(out)
@@ -157,10 +159,10 @@ public final class GameProcess: @unchecked Sendable {
     private func flush(_ onLine: (@Sendable (String) -> Void)?) {
         let last: String? = lock.withLock {
             guard !partial.isEmpty else { return nil }
-            let s = String(decoding: partial, as: UTF8.self)
+            let lines = log4j.feed(String(decoding: partial, as: UTF8.self))
             partial.removeAll()
-            remember([s])
-            return s
+            remember(lines)
+            return lines.isEmpty ? nil : lines.joined(separator: "\n")
         }
         if let last { onLine?(last) }
     }

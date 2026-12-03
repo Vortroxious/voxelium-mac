@@ -1,6 +1,6 @@
 # Known issues
 
-Living list. Each entry says what fails, why, and what to do instead. Seeded on 2026-12-03 from research; nothing has been built yet.
+Living list. Each entry says what fails, why, and what to do instead. Seeded on 2026-12-03 from research; updated at M0 and M1.
 
 ## Hardware and platform limits (no layer can fix these)
 - **32 KB threadgroup memory on Apple GPUs.** Photon's sky pass needs 36,860 bytes and fails on Macs and iPhones whatever the API. The conformance app confirms the 32 KB limit on backend B: a 36 KB program is rejected. Subgroups now work on backend B (8 subgroups), so Photon's smaller subgroup path may be taken on the Mac; that is to be checked at M4. *Instead:* use another pack.
@@ -19,6 +19,13 @@ Living list. Each entry says what fails, why, and what to do instead. Seeded on 
 - **The first context takes about 3.4 s** while Mesa's and Metal's shader caches are cold; later contexts take about 0.2 s.
 - **Frames must be throttled.** With nothing waiting on the GPU, Zink queued 3.7 GB of work by frame 3000 (Voxelium, on this M4). VXGL will keep at most 2 frames in flight; the `frames` scene already does.
 - **Mesa shader-cache crash** (Voxelium): a cache entry made in 4.6-override mode, then reused by a 2.1 context, crashed `glLinkProgram`. One cache directory per GL mode, as the conformance app already uses.
+
+## Launcher (M1, 2026-12-03)
+- **Development builds lose the Keychain sign-in after each rebuild.** `build-app.sh` signs ad hoc, so every build has a new code identity, and the Keychain item the previous build saved can't be read without a prompt. Seen on the second build: the app showed "signed out". *Instead:* sign in again, or allow access when macOS asks. M5's Developer ID signing gives builds a stable identity. `vxl` is another program and gets its own prompt.
+- **Forge and NeoForge don't launch on the Mac yet.** Their installer processors run in-process on iOS; the Mac path is still to be written. Play says so. Fabric and Quilt use the normal path, but no mod loader has been tested on the Mac yet.
+- **Minecraft 1.18 and older are untested and probably fail.** Their LWJGL natives come as a legacy `natives` map, which the planner still skips. Versions from 1.19 on list `natives-macos` jars, and LWJGL unpacks those itself.
+- **No update check.** Voxelium for Mac has no release channel yet, so About says so and the app never contacts GitHub.
+- **The game's own log is log4j XML.** The file in `logs/game-*.log` keeps it raw. The app and `vxl` show it as `[LEVEL] thread: message` lines.
 
 ## Minecraft and mods
 - **Minecraft 26.4 defaults to the Vulkan renderer, and Iris is OpenGL-only.** Instances using Iris must choose OpenGL.
