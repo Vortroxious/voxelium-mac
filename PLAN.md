@@ -1,6 +1,6 @@
 # PLAN: a Minecraft: Java Edition launcher for macOS with its own GL layer
 
-Status: **draft, waiting for the user's OK.** No code has been written yet.
+Status: **approved 2026-12-03. M0 done** (see docs/ENGINEERING_LOG.md).
 Written 2026-12-03 on an Apple M4 (16 GB) running macOS 27.0, with Xcode 27.2 and Swift 6.4.2.
 The research behind it is in [docs/RESEARCH_TRANSLATION_LAYERS.md](docs/RESEARCH_TRANSLATION_LAYERS.md).
 
@@ -18,7 +18,7 @@ What the layer can and can't do:
 - **So the layer is built Zink-first** (the user's decision, 2026-12-03). It is our own front end over Mesa Zink + KosmicKrisp. ANGLE and Apple's native GL stay as switchable backends for comparison.
 - **Limits no layer can hide:**
   - Apple GPUs have 32 KB of threadgroup memory. Photon needs 36 KB, and fails on a MacBook with any API.
-  - KosmicKrisp's geometry-shader support is still unconfirmed (see §8).
+  - KosmicKrisp has no transform feedback, so Zink needs a GL version override. Geometry shaders now work: measured at M0.
 
 ## 2. Workspace
 
@@ -143,13 +143,13 @@ M1's exit check includes screenshots side by side with the iOS app.
 5. **Shader cache.**
    - Mesa's disk cache, under `game/cache/vxgl/<backend>/<mesa-version>/`, with one directory per GL version mode. Voxelium found a Mesa crash when a 4.6 cache entry was reused by a 2.1 context.
    - Later (M5), Metal binary archives and asynchronous pipeline compile.
-6. **GL version.** Zink reports what the Vulkan driver supports. On KosmicKrisp without geometry shaders and transform feedback, that was GL 2.1, so VXGL sets `MESA_GL_VERSION_OVERRIDE=4.6` / `MESA_GLSL_VERSION_OVERRIDE=460`. If KosmicKrisp now has geometry shaders, the override may not be needed (M0 checks this).
+6. **GL version.** Zink reports what the Vulkan driver supports. KosmicKrisp has geometry shaders now but no transform feedback, which Mesa needs for GL 3.0. So by itself Zink still reports GL 2.1, and VXGL sets `MESA_GL_VERSION_OVERRIDE=4.6` / `MESA_GLSL_VERSION_OVERRIDE=460`. M0 measured this: with the override, 4.6 core and compatibility both pass every applicable conformance scene.
 7. **Feature map** (the brief's list, and who provides each feature):
 
 | Feature | Backend B (Zink-KK) | Backend D (ES 3.0) |
 |---|---|---|
 | Compute, SSBOs, image load/store | Native, verified on M4 | Not possible |
-| Geometry shaders | KosmicKrisp upstream if merged; otherwise Mesa's `poly` lowering (as Asahi does) | Not possible |
+| Geometry shaders | Native: KosmicKrisp `geometryShader=1`, conformance scene passes (M0) | Not possible |
 | Transform feedback | Version override for now (Minecraft and the target packs don't use it) | Not possible |
 | Multi-draw indirect | Native | Loop of draws |
 | `glGetTexImage`, `GL_CLAMP`, swizzles, immediate mode | Native (Mesa compatibility profile) | Emulated in VXGL-ES |
@@ -190,7 +190,7 @@ M1's exit check includes screenshots side by side with the iOS app.
 
 | Risk | Likelihood | What we do |
 |---|---|---|
-| KosmicKrisp lacks geometry shaders or transform feedback. Its GS merge request (!44786) is reported by downstream forks but could not be confirmed upstream (GitLab blocked the check). | Medium | M0 measures it on Mesa `main`. If missing: Mesa `poly` GS lowering, or the version override (geometry-shader packs then fail; none of the 15 most popular packs use them). |
+| KosmicKrisp lacks transform feedback (geometry shaders: present since M0's Mesa `d6cc2dc2e495`) | Certain | GL version override. Anything using transform feedback fails; neither Minecraft nor the target packs use it. Watch upstream. |
 | KosmicKrisp/Zink bugs in game: crashes, rendering errors | High | Patches in `patches/mesa/`, upstreamed where possible. MoltenVK backend as a cross-check. |
 | Apple's 32 KB threadgroup limit (Photon) | Certain for some packs | Recorded as "won't work" with the reason. No layer can change hardware. |
 | Context and window hooking across GLFW 3.4 and SDL3 versions | Medium | Ship our own builds per LWJGL series; version-checked at launch |

@@ -34,5 +34,23 @@ Results:
 
 ## Conformance scenes (vxgl-conformance)
 
+Apple M4, macOS 27.0, 2026-12-03. B = Mesa `d6cc2dc2e495` + patches/mesa. Logs are in `build/logs/conformance/`.
+
 | Scene | A | B | C | D | Notes |
 |---|---|---|---|---|---|
+| info | GL 4.1 Metal - 91.7 (core), 2.1 (legacy) | GL 4.6 core/compat with override (2.1 without) | | | Zink needs MESA_GL_VERSION_OVERRIDE=4.6 (no transform feedback in KosmicKrisp) |
+| clear | PASS | PASS | | |  |
+| triangle | PASS | PASS | | |  |
+| texture_swizzle | PASS | PASS | | |  |
+| mrt_formats | PASS | PASS | | |  |
+| ubo | PASS | PASS | | |  |
+| get_tex_image | PASS | PASS | | |  |
+| gl_clamp | PASS (legacy 2.1 context) | PASS (compat) | | |  |
+| instanced_basevertex | PASS | PASS | | |  |
+| geometry_shader | PASS | PASS | | |  |
+| compute_ssbo | SKIP (needs 4.3) | PASS | | |  |
+| image_load_store | SKIP (needs 4.3) | PASS | | |  |
+| multi_draw_indirect | SKIP (needs 4.3) | PASS | | |  |
+| subgroup | SKIP (needs 4.3) | PASS (8 subgroups) | | |  |
+| shared_memory | SKIP (needs 4.3) | PASS (32 KB max; 36 KB rejected) | | |  |
+| frames | PASS: 600 at 1080p, 0.84 ms, 104.2 → 104.2 MB | PASS: 600 at 1080p, 1.18 ms, 291.5 → 291.8 MB | | |  |

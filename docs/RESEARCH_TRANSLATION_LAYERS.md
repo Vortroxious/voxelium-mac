@@ -13,7 +13,7 @@ Written 2026-12-03. It covers what exists, what each layer gives, what we can re
 | gl4es | GL 2.1 (+ some extensions) on GLES 2/3 | No | No | MIT | Slow | Old versions (≤1.16) only; reference |
 | Krypton Wrapper (NG-GL4ES) | GL ~3.x/4.x subset on GLES 3.x | No | No | MIT | **Archived** 2026-08-05 | Reference only |
 | MobileGlues | GL 4.x subset on GLES 3.x | Only if GLES has it (3.1+) | Only if GLES 3.2 | **LGPL-2.1** | Yes (V2.0.0); team moving to "MobileGL" | Reference; on ANGLE Metal it is capped by ES 3.0 |
-| **Mesa Zink + KosmicKrisp** | GL **4.6** core/compat (with override) | **Yes** (first-hand) | Upstream status unconfirmed | MIT | Yes (Mesa, LunarG) | **Main layer (backend B)** |
+| **Mesa Zink + KosmicKrisp** | GL **4.6** core/compat (with override) | **Yes** (first-hand) | **Yes** (measured at M0) | MIT | Yes (Mesa, LunarG) | **Main layer (backend B)** |
 | Mesa Zink + MoltenVK (+ kopper) | GL 4.x | Yes | No (MoltenVK has none) | MIT + Apache-2.0 | Yes | Intel and fallback (backend C) |
 | Vulkan-native pack mods (Vitrail, iris-vulkan forks) | Packs on Minecraft 26.x's Vulkan renderer | Depends | Depends | Various | Experimental | Watch; separate track |
 
@@ -81,10 +81,10 @@ Written 2026-12-03. It covers what exists, what each layer gives, what we can re
   - **Mellow 3.4.1a** (a compute pack) played about 3 minutes without a crash.
   - **Photon** failed: "Too much shared memory used (36860/32768)", Apple's 32 KB threadgroup limit, which also stops it on a MacBook.
   - **Camellia** failed: it needs geometry shaders.
-- **Geometry shaders now?**
-  - Downstream forks (shadPS4's KosmicKrisp update of 2026-11-02, the liminavm/mesa fork) say upstream KosmicKrisp gained geometry shaders through MR !44786, "kk: Implement geometry shaders with poly".
-  - We could not confirm it: GitLab blocked the automated check, and Mesa 26.3.0's notes don't mention it.
-  - M0 measures it directly: query `geometryShader` on the Mesa `main` build.
+- **Geometry shaders now? Yes (measured at M0, 2026-12-03).**
+  - Mesa `main` `d6cc2dc2e495` reports `geometryShader=1` on the M4 (`vxgl-conformance --vulkan-info`), and the geometry-shader scene passes through Zink.
+  - This matches downstream reports of MR !44786.
+  - Transform feedback is still missing (no `VK_EXT_transform_feedback`), so Zink alone stays at GL 2.1, and the 4.6 override is still needed.
 - **Porting to macOS is easier than iOS was:**
   - KosmicKrisp and Mesa's Metal window system are upstream on macOS.
   - Of Voxelium's iOS patches, the ones still relevant are:
@@ -146,7 +146,7 @@ What this means:
 3. **Nothing is copied from LGPL projects** into GPL files. ANGLE, Mesa, MoltenVK, glslang, SPIRV-Cross, gl4es, GLFW and SDL3 are all permissive.
 4. **Hard limits we can't fix:**
    - Apple's 32 KB threadgroup memory (Photon);
-   - geometry shaders, until KosmicKrisp has them;
+   - transform feedback, which KosmicKrisp lacks (geometry shaders now work);
    - Intel, which has no KosmicKrisp.
 
 ## Sources
