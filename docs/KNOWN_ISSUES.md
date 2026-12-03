@@ -25,6 +25,7 @@ Living list. Each entry says what fails, why, and what to do instead. Seeded on 
 - **Forge and NeoForge don't launch on the Mac yet.** Their installer processors run in-process on iOS; the Mac path is still to be written. Play says so. Fabric and Quilt use the normal path, but no mod loader has been tested on the Mac yet.
 - **Minecraft 1.18 and older are untested and probably fail.** Their LWJGL natives come as a legacy `natives` map, which the planner still skips. Versions from 1.19 on list `natives-macos` jars, and LWJGL unpacks those itself.
 - **No update check.** Voxelium for Mac has no release channel yet, so About says so and the app never contacts GitHub.
+- **Vanilla versions share one game folder** (as on iOS), so a world saved in a newer version also appears in older ones. Opening it there fails with "Failed to load level data" (seen: a 26.3 world in 1.21.11). Minecraft does not convert worlds to older versions. *Instead:* open worlds in the version that made them, or newer. A per-version folder option is to be decided.
 - **The game's own log is log4j XML.** The file in `logs/game-*.log` keeps it raw. The app and `vxl` show it as `[LEVEL] thread: message` lines.
 
 ## Minecraft and mods

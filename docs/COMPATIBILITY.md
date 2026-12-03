@@ -32,6 +32,7 @@ Results:
 | MC | Loader | Backend | Result | Date | Notes |
 |---|---|---|---|---|---|
 | 26.3 | Vanilla | A | OK | 2026-12-03 | Apple M4, macOS 27.0, Temurin 25.0.5.1. Launched from the app with a Microsoft account. Created a single-player world, played, saved and quit (exit 0). The game picks OpenGL itself (`4.1 Metal - 91.7`), although it found a Vulkan device. |
+| 1.21.11 | Vanilla | A | OK | 2026-12-03 | Apple M4, macOS 27.0, Temurin 21.0.13.1, Mojang's LWJGL 3.3.3 natives. Launched from the app. Created a new single-player world, joined, saved and quit (exit 0). Opening the 26.3 world failed, as expected for a downgrade (see KNOWN_ISSUES). |
 
 ## Conformance scenes (vxgl-conformance)
 

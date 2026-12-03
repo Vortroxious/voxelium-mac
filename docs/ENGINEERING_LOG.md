@@ -97,3 +97,6 @@
   - The game logged `Using graphics backend OpenGL, using drivers: 4.1 Metal - 91.7`, after finding a Vulkan device (MoltenVK, which Mojang ships).
   - The user created a single-player world, played, saved and quit. Exit status 0.
 - Found while testing: a rebuilt ad-hoc app can't read the Keychain item from the build before (KNOWN_ISSUES).
+- **1.21.11 on Apple GL 4.1 works too:** Temurin 21 with Mojang's LWJGL 3.3.3 natives. The user made a new world, joined it, saved and quit (exit 0). The 26.3 world in the shared vanilla folder doesn't open in 1.21.11 (a downgrade; KNOWN_ISSUES).
+
+**M1 exit check: met**, apart from the side-by-side screenshots with the iOS app. Vanilla 1.21.11 and 26.3 reach a world with a real account, logs work and `swift test` passes. The Mac screenshots are in `build/screenshots/`.
