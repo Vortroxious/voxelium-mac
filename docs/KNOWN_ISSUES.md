@@ -1,12 +1,21 @@
 # Known issues
 
-Living list. Each entry says what fails, why, and what to do instead. Seeded on 2026-12-03 from research; updated at M0, M1 and M2.
+Living list. Each entry says what fails, why, and what to do instead. Seeded on 2026-12-03 from research; updated at M0, M1, M2 and M3.
 
 ## Hardware and platform limits (no layer can fix these)
 - **32 KB threadgroup memory on Apple GPUs.** Photon's sky pass needs 36,860 bytes and fails on Macs and iPhones whatever the API. The conformance app confirms the 32 KB limit on backend B: a 36 KB program is rejected. Subgroups now work on backend B (8 subgroups), so Photon's smaller subgroup path may be taken on the Mac; that is to be checked at M4. *Instead:* use another pack.
 - **Apple OpenGL stops at 4.1.** There are no compute shaders, SSBOs or image load/store on backend A. *Instead:* backend B.
 - **ANGLE's Metal backend stops at OpenGL ES 3.0** (`kMaxSupportedGLVersion = 3.0` on `main`). Backend D therefore can't offer compute or geometry shaders. *Instead:* backend B.
 - **KosmicKrisp needs Apple Silicon and macOS 26+** (Metal 4). Intel Macs get backends A, C and D.
+
+## Backend C (Zink + MoltenVK 1.4.2), measured at M3 on 2026-12-03
+- **No geometry shaders.** MoltenVK reports `geometryShader=0`, so Zink caps `GL_MAX_GEOMETRY_OUTPUT_VERTICES` and the geometry-shader scene fails to compile. Packs with geometry programs (Camellia on Voxelium) fail on C. Everything else in the conformance app passes, including compute, SSBOs, image load/store, MDI, subgroups and 32 KB shared memory. *Instead:* backend B.
+- **No `nullDescriptor` (robustness2).** Upstream Zink refuses such a driver; patch 0006 lets it start with a warning. An unbound descriptor becomes a null handle, which MoltenVK may not accept: anything that draws with a binding left unset could misbehave. Nothing seen so far.
+- **Missing features that Zink warns about:** `logicOp`, `VK_EXT_custom_border_color`, `VK_EXT_depth_clip_enable`, and "Metal does not support disabling primitive restart". Logic ops and depth clamping without clipping render wrong; Minecraft and the target packs aren't known to use them.
+- **Zink needs the GL version override here too**: without `MESA_GL_VERSION_OVERRIDE=4.6` there is no 3.3 core context at all (no transform feedback in MoltenVK either).
+- **Upstream's MoltenVK workarounds are compile-time only** (`MVK_VERSION`, Mesa built against MoltenVK's headers). VXGL builds one Zink for B and C, so patch 0007 turns them on by Vulkan driver ID. Without it, every window depth buffer failed with `GL_OUT_OF_MEMORY` ("Resizing framebuffer"). Dynamic vertex stride stays off on C, as upstream does when it can't ask MoltenVK.
+- **Same 16 ms frame floor as B** in the window tests (same presenter), and a lower footprint than B in the `frames` scene (about 144 MB against 290 MB).
+- **Not run in the game yet.** Settings → Renderer offers it when the layer has `libMoltenVK.dylib`.
 
 ## Backend B (Zink + KosmicKrisp), measured at M0 on 2026-12-03
 - **Transform feedback is missing in KosmicKrisp** (no `VK_EXT_transform_feedback`), so Zink reports only GL 2.1 by itself. VXGL sets `MESA_GL_VERSION_OVERRIDE=4.6` / `MESA_GLSL_VERSION_OVERRIDE=460`. With that, all 15 applicable conformance scenes pass in both core and compatibility profiles. Anything that really uses transform feedback will fail; neither Minecraft nor the target packs use it.
@@ -30,7 +39,8 @@ Living list. Each entry says what fails, why, and what to do instead. Seeded on 
 
 ## Launcher (M1, 2026-12-03)
 - **Development builds lose the Keychain sign-in after each rebuild.** `build-app.sh` signs ad hoc, so every build has a new code identity, and the Keychain item the previous build saved can't be read without a prompt. Seen on the second build: the app showed "signed out". *Instead:* sign in again, or allow access when macOS asks. M5's Developer ID signing gives builds a stable identity. `vxl` is another program and gets its own prompt.
-- **Forge and NeoForge don't launch on the Mac yet.** Their installer processors run in-process on iOS; the Mac path is still to be written. Play says so. Fabric and Quilt use the normal path, but no mod loader has been tested on the Mac yet.
+- **Forge and NeoForge run their set-up once, before the first launch** (M3). Each installer processor (binary patcher, remapper…) runs as its own `java` process; the log is `logs/loader-setup-<version>.log`, and `<plan>.done` marks it finished. NeoForge 26.3.0.119 took 2 s, 21.11.48 took 6 s. Not yet played on the Mac.
+- **NeoForge's early loading window is off on the GL layer.** It opens its own GLFW window before the game's, outside the layer's patched GLFW, so the launcher sets `earlyWindowControl = false` in `config/fml.toml` when the layer is on. The loading screen then appears in the game's window instead.
 - **Minecraft 1.18 and older are untested and probably fail.** Their LWJGL natives come as a legacy `natives` map, which the planner still skips. Versions from 1.19 on list `natives-macos` jars, and LWJGL unpacks those itself.
 - **No update check.** Voxelium for Mac has no release channel yet, so About says so and the app never contacts GitHub.
 - **Vanilla versions share one game folder** (as on iOS), so a world saved in a newer version also appears in older ones. Opening it there fails with "Failed to load level data" (seen: a 26.3 world in 1.21.11). Minecraft does not convert worlds to older versions. *Instead:* open worlds in the version that made them, or newer. A per-version folder option is to be decided.

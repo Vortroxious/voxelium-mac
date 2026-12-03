@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Builds vxgl-glfw-test against build/glfw/libglfw.dylib and runs it twice:
+# Builds vxgl-glfw-test against build/glfw/libglfw.dylib and runs it (stock, vxgl, vxgl-mvk):
 #   stock   VXGL off: GLFW's own NSGL context on Apple GL 4.1
 #   vxgl    VXGL on: Mesa surfaceless EGL + Zink on KosmicKrisp, presented
 #           through Metal (the environment backend B gives the game)
+#   vxgl-mvk the same on MoltenVK (backend C), when scripts/fetch-moltenvk.sh ran
 # Logs: build/logs/glfw/<run>.log; with --hold, screenshots in build/screenshots/glfw-*.png.
 # Usage: scripts/test-glfw.sh [--hold SECONDS]
 set -euo pipefail
@@ -26,7 +27,7 @@ failed=0
 run() {  # name, env assignments..., then the binary runs
   local name="$1"; shift
   if env "$@" "$BIN" ${HOLD[@]+"${HOLD[@]}"} > "$L/$name.log" 2>&1; then status=ok; else status=FAILED; failed=1; fi
-  printf '%-8s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|uncapped' "$L/$name.log" | tr '\n' ' ')"
+  printf '%-9s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|uncapped' "$L/$name.log" | tr '\n' ' ')"
 }
 mkdir -p "$BUILD/screenshots"
 run stock VXGL_EGL_LIBRARY= VXGL_TEST_SCREENSHOT="$BUILD/screenshots/glfw-stock.png"
@@ -38,4 +39,15 @@ run vxgl \
   MESA_GL_VERSION_OVERRIDE=4.6 MESA_GLSL_VERSION_OVERRIDE=460 \
   MESA_SHADER_CACHE_DIR="$WS/.cache/mesa-shader-cache/glfw-test" \
   VXGL_TEST_SCREENSHOT="$BUILD/screenshots/glfw-vxgl.png"
+MVK="$BUILD/moltenvk/libMoltenVK.dylib"
+if [ -f "$MVK" ]; then
+  run vxgl-mvk \
+    VXGL_EGL_LIBRARY="$KK/libEGL_mesa.dylib" \
+    VXGL_GL_LIBRARY="$KK/libGL_mesa.dylib" \
+    ZINK_VULKAN_LIBRARY="$MVK" MVK_CONFIG_LOG_LEVEL=1 MVK_CONFIG_FULL_IMAGE_VIEW_SWIZZLE=1 \
+    MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink \
+    MESA_GL_VERSION_OVERRIDE=4.6 MESA_GLSL_VERSION_OVERRIDE=460 \
+    MESA_SHADER_CACHE_DIR="$WS/.cache/mesa-shader-cache/glfw-test-mvk" \
+    VXGL_TEST_SCREENSHOT="$BUILD/screenshots/glfw-vxgl-mvk.png"
+fi
 exit $failed

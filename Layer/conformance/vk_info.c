@@ -46,7 +46,8 @@ int vx_vulkan_info(const char *driver_path) {
     VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &drv};
     Props2(pd, &p2);
     VkPhysicalDeviceTransformFeedbackFeaturesEXT xfb = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_FEATURES_EXT};
-    VkPhysicalDeviceFeatures2 f2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &xfb};
+    VkPhysicalDeviceRobustness2FeaturesEXT rb2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT, .pNext = &xfb};
+    VkPhysicalDeviceFeatures2 f2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &rb2};
     Feats2(pd, &f2);
     uint32_t next = 0;
     DevExts(pd, NULL, &next, NULL);
@@ -66,6 +67,9 @@ int vx_vulkan_info(const char *driver_path) {
     printf("  VK_EXT_transform_feedback=%s transformFeedback=%u geometryStreams=%u\n", has_xfb_ext ? "yes" : "no",
            xfb.transformFeedback, xfb.geometryStreams);
     printf("  VK_EXT_custom_border_color=%s\n", has_custom_border ? "yes" : "no");
+    // Zink requires nullDescriptor (robustness2).
+    printf("  robustness2: robustBufferAccess2=%u robustImageAccess2=%u nullDescriptor=%u\n",
+           rb2.robustBufferAccess2, rb2.robustImageAccess2, rb2.nullDescriptor);
     printf("  maxComputeSharedMemorySize=%u\n", p2.properties.limits.maxComputeSharedMemorySize);
     PFN_vkDestroyInstance Destroy = (PFN_vkDestroyInstance)gipa(inst, "vkDestroyInstance");
     Destroy(inst, NULL);

@@ -38,26 +38,26 @@ Results:
 
 ## Conformance scenes (vxgl-conformance)
 
-Apple M4, macOS 27.0, 2026-12-03. B = Mesa `d6cc2dc2e495` + patches/mesa. Logs are in `build/logs/conformance/`.
+Apple M4, macOS 27.0, 2026-12-03. B = Mesa `d6cc2dc2e495` + patches/mesa, on KosmicKrisp. C = the same Mesa on MoltenVK 1.4.2 (patches 0006 and 0007 let Zink run there). Logs are in `build/logs/conformance/`.
 
 | Scene | A | B | C | D | Notes |
 |---|---|---|---|---|---|
-| info | GL 4.1 Metal - 91.7 (core), 2.1 (legacy) | GL 4.6 core/compat with override (2.1 without) | | | Zink needs MESA_GL_VERSION_OVERRIDE=4.6 (no transform feedback in KosmicKrisp) |
-| clear | PASS | PASS | | |  |
-| triangle | PASS | PASS | | |  |
-| texture_swizzle | PASS | PASS | | |  |
-| mrt_formats | PASS | PASS | | |  |
-| ubo | PASS | PASS | | |  |
-| get_tex_image | PASS | PASS | | |  |
-| gl_clamp | PASS (legacy 2.1 context) | PASS (compat) | | |  |
-| instanced_basevertex | PASS | PASS | | |  |
-| geometry_shader | PASS | PASS | | |  |
-| compute_ssbo | SKIP (needs 4.3) | PASS | | |  |
-| image_load_store | SKIP (needs 4.3) | PASS | | |  |
-| multi_draw_indirect | SKIP (needs 4.3) | PASS | | |  |
-| subgroup | SKIP (needs 4.3) | PASS (8 subgroups) | | |  |
-| shared_memory | SKIP (needs 4.3) | PASS (32 KB max; 36 KB rejected) | | |  |
-| frames | PASS: 600 at 1080p, 0.84 ms, 104.2 → 104.2 MB | PASS: 600 at 1080p, 1.18 ms, 291.5 → 291.8 MB | | |  |
+| info | GL 4.1 Metal - 91.7 (core), 2.1 (legacy) | GL 4.6 core/compat with override (2.1 without) | GL 4.6 core/compat with override (no 3.3 core context without) | | Zink needs MESA_GL_VERSION_OVERRIDE=4.6 (no transform feedback in KosmicKrisp) |
+| clear | PASS | PASS | PASS | |  |
+| triangle | PASS | PASS | PASS | |  |
+| texture_swizzle | PASS | PASS | PASS | |  |
+| mrt_formats | PASS | PASS | PASS | |  |
+| ubo | PASS | PASS | PASS | |  |
+| get_tex_image | PASS | PASS | PASS | |  |
+| gl_clamp | PASS (legacy 2.1 context) | PASS (compat) | PASS (compat) | |  |
+| instanced_basevertex | PASS | PASS | PASS | |  |
+| geometry_shader | PASS | PASS | **FAIL**: MoltenVK has no geometry shaders (`geometryShader=0`) | |  |
+| compute_ssbo | SKIP (needs 4.3) | PASS | PASS | |  |
+| image_load_store | SKIP (needs 4.3) | PASS | PASS | |  |
+| multi_draw_indirect | SKIP (needs 4.3) | PASS | PASS | |  |
+| subgroup | SKIP (needs 4.3) | PASS (8 subgroups) | PASS (8 subgroups) | |  |
+| shared_memory | SKIP (needs 4.3) | PASS (32 KB max; 36 KB rejected) | PASS (32 KB max; 36 KB rejected) | |  |
+| frames | PASS: 600 at 1080p, 0.84 ms, 104.2 → 104.2 MB | PASS: 600 at 1080p, 1.18 ms, 291.5 → 291.8 MB | PASS: 300 at 1080p, 0.72 ms, 141.8 → 144.1 MB | |  |
 
 ## Window and LWJGL tests (M2)
 
@@ -71,3 +71,24 @@ Apple M4, macOS 27.0, 2026-12-03. Logs are in `build/logs/glfw/`, `build/logs/sd
 | `scripts/test-sdl.sh`: SDL3 the way 26.3's `GlBackend` does it (`SDL_GL_LoadLibrary(<GL path>)`, `glGetError` address check, GL 3.3 core forward-compatible window), triangle, resize 854×480 → 1280×720, pixel checks | ok (SDL 3.4.22, NSGL), same `glGetError` | ok, same `glGetError`; GL 4.6 core; the pbuffer follows the resize | Screenshot: `build/screenshots/sdl-vxgl.png`. The window has no high pixel density flag (as in 26.3), so pixels = points |
 | Uncapped frame time at 1280×720 (SDL test) | 0.9 ms | 16.2–16.4 ms | |
 | `scripts/test-lwjgl.sh`, SDL part: 26.3's LWJGL 3.4.3 with SDL3 on Temurin 25, as `GlBackend` | ok (Mojang's SDL 3.4.14 natives) | ok: same `glGetError`, GL 4.6 core, `OpenGL43` and `OpenGL46` true, resize followed, 0 GL errors | No game code, no account |
+
+### Backend C in the window tests (M3)
+
+Apple M4, macOS 27.0, 2026-12-03, MoltenVK 1.4.2. Each test script has a `*-mvk` run when `scripts/fetch-moltenvk.sh` has fetched MoltenVK.
+
+| Test | C (Zink on MoltenVK, same presenter) | Notes |
+|---|---|---|
+| `scripts/test-glfw.sh` (`vxgl-mvk`) | ok, 0 GL errors, GL 4.6 core on `zink Vulkan 1.4(Apple M4 (MOLTENVK))`; uncapped 16.5 ms at 2560×1440 | Before patch 0007 every window depth buffer failed (`GL_OUT_OF_MEMORY`, "Resizing framebuffer"): see ENGINEERING_LOG, M3 |
+| `scripts/test-sdl.sh` (`vxgl-mvk`) | ok, 0 GL errors, same `glGetError`; uncapped 16.4 ms at 1280×720 | Same 16 ms floor as B |
+| `scripts/test-lwjgl.sh` (`vxgl-mvk`, `sdl-vxgl-mvk`) | ok: LWJGL 3.3.3 + GLFW on Temurin 21, and LWJGL 3.4.3 + SDL3 on Temurin 25; GL 4.6 core, 0 GL errors | No game code, no account |
+
+## Mod loaders on the Mac (M3)
+
+Apple M4, macOS 27.0, 2026-12-03. Installed with `vxl install` and `vxl mod-add`; the mods come from Modrinth.
+
+| MC | Loader | Mods | Set-up | Backend | Result | Date | Notes |
+|---|---|---|---|---|---|---|---|
+| 1.21.11 | Fabric Loader 0.20.1 | Sodium 0.8.14, Iris 1.10.8 | nothing to run | B | Pending (dry-run ok) | 2026-12-03 | No shader pack (M3 exit check). To be played by the user |
+| 26.3 | Fabric Loader 0.20.1 | Sodium 0.9.3, Iris 1.11.7 | nothing to run | B | Pending (dry-run ok) | 2026-12-03 | Dry-run shows KnotClient, the SDL and GL library properties and `--graphicsBackend opengl`. To be played by the user |
+| 26.3 | NeoForge 26.3.0.119 | — | 1 processor step, 2 s | B | Pending | 2026-12-03 | NeoForge's early window is turned off on the layer (`earlyWindowControl=false`) |
+| 1.21.11 | NeoForge 21.11.48 | — | 2 processor steps, 6 s | B | Pending | 2026-12-03 | As above |

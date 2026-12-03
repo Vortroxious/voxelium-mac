@@ -45,6 +45,23 @@ import Testing
         #expect(c.environment["MESA_SHADER_CACHE_DIR"] == cache.path)
     }
 
+    @Test func moltenVKIsAnOptionalPartOfTheLayer() throws {
+        let dir = try TempDir()
+        let layer = try #require(GLLayer(directory: try fakeLayer(dir)))
+        #expect(layer.supports(.zinkKosmicKrisp) && layer.supports(.appleGL))
+        #expect(!layer.supports(.zinkMoltenVK))
+        #expect(throws: GameLauncherError.layerMissing) {
+            try GLBackend.zinkMoltenVK.configuration(layer: layer, shaderCache: dir.url)
+        }
+        try Data().write(to: layer.directory.appendingPathComponent("libMoltenVK.dylib"))
+        let c = try GLBackend.zinkMoltenVK.configuration(layer: layer, shaderCache: dir.url)
+        #expect(c.environment["ZINK_VULKAN_LIBRARY"] == "\(layer.directory.path)/libMoltenVK.dylib")
+        #expect(c.environment["MVK_CONFIG_LOG_LEVEL"] == "1")
+        #expect(c.environment["MVK_CONFIG_FULL_IMAGE_VIEW_SWIZZLE"] == "1")
+        #expect(c.jvm == (try GLBackend.zinkKosmicKrisp.configuration(layer: layer, shaderCache: dir.url)).jvm)
+        #expect(try GLBackend.zinkKosmicKrisp.configuration(layer: layer, shaderCache: dir.url).environment["MVK_CONFIG_LOG_LEVEL"] == nil)
+    }
+
     @Test func zinkWithoutLayerFails() {
         #expect(throws: GameLauncherError.layerMissing) {
             try GLBackend.zinkKosmicKrisp.configuration(layer: nil, shaderCache: URL(fileURLWithPath: "/tmp/c"))

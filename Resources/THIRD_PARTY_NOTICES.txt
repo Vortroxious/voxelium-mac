@@ -15,4 +15,6 @@ Bundled with the GL layer (from M2 on):
 - Mesa (Zink, EGL, KosmicKrisp): MIT and other permissive licences.
 - GLFW 3.5.1 (zlib/libpng), altered: patches/glfw in the source repository.
 - SDL 3.4.22 (zlib), altered: patches/sdl3 in the source repository.
+- MoltenVK 1.4.2 (Apache-2.0), unaltered, from KhronosGroup's release
+  (backend C, Zink on MoltenVK).
 The full licence texts are in Contents/Resources/vxgl-licenses.

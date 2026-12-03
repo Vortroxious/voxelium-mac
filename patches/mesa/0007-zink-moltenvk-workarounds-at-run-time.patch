@@ -1,0 +1,105 @@
+VXGL: Zink's MoltenVK workarounds, chosen at run time
+
+Upstream Zink keeps its MoltenVK workarounds behind MVK_VERSION, defined only
+when Mesa is built against MoltenVK's headers (-Dmoltenvk-dir). VXGL builds one
+Zink for both KosmicKrisp (backend B) and MoltenVK (backend C), so the
+workarounds are keyed on the Vulkan driver ID instead:
+- no VK_IMAGE_USAGE_HOST_TRANSFER_BIT_EXT on images where MoltenVK reports an
+  identical memory layout (without this every window depth buffer fails:
+  GL_OUT_OF_MEMORY "Resizing framebuffer");
+- the explicit flush/invalidate on mapped memory MoltenVK needs;
+- no framebuffer fetch;
+- no dynamic vertex stride (upstream asks MoltenVK's private API; we leave it
+  off).
+have_dynamic_state_vertex_input_binding_stride starts true for every other
+driver, so the unconditional check in zink_context.c changes nothing there.
+
+--- a/src/gallium/drivers/zink/zink_screen.h
++++ b/src/gallium/drivers/zink/zink_screen.h
+@@ -141,7 +141,15 @@
+    return screen->info.vk_layered_driver_props.driverID;
+ }
+ 
++/* VXGL: Mesa built without MoltenVK's headers (one Zink for KosmicKrisp and
++ * MoltenVK) still needs upstream's MoltenVK workarounds: detect it at run time. */
+ static inline bool
++zink_driver_is_moltenvk(const struct zink_screen *screen)
++{
++   return screen->info.driver_props.driverID == VK_DRIVER_ID_MOLTENVK;
++}
++
++static inline bool
+ zink_driver_is_venus(const struct zink_screen *screen)
+ {
+    return screen->info.driver_props.driverID == VK_DRIVER_ID_MESA_VENUS;
+--- a/src/gallium/drivers/zink/zink_resource.c
++++ b/src/gallium/drivers/zink/zink_resource.c
+@@ -605,12 +605,11 @@
+       image_props = props2.imageFormatProperties;
+       if (screen->info.have_EXT_host_image_copy && ici->usage & VK_IMAGE_USAGE_HOST_TRANSFER_BIT_EXT)
+          optimalDeviceAccess = hic.optimalDeviceAccess;
+-#if defined(MVK_VERSION)
+       // MoltenVK cannot allocate a depth buffer with VK_IMAGE_USAGE_HOST_TRANSFER_BIT_EXT
+       // As hic.identicalMemoryLayout is set, it is not needed?
+-      if (screen->info.have_EXT_host_image_copy && ici->usage & VK_IMAGE_USAGE_HOST_TRANSFER_BIT_EXT && hic.identicalMemoryLayout)
++      if (zink_driver_is_moltenvk(screen) &&
++          screen->info.have_EXT_host_image_copy && ici->usage & VK_IMAGE_USAGE_HOST_TRANSFER_BIT_EXT && hic.identicalMemoryLayout)
+          optimalDeviceAccess = false;
+-#endif
+    } else
+       ret = VKSCR(GetPhysicalDeviceImageFormatProperties)(screen->pdev, ici->format, ici->imageType,
+                                                    ici->tiling, ici->usage, ici->flags, &image_props);
+@@ -3328,14 +3327,11 @@
+    }
+ 
+    if ((!res->obj->coherent && ptr != PIPE_TRANSFER_CLIENT_POINTER)
+-#if defined(MVK_VERSION)
+       // Work around for MoltenVk limitation specifically on coherent memory
+       // MoltenVk returns blank memory ranges when there should be data present
+       // This is a known limitation of MoltenVK.
+       // See https://github.com/KhronosGroup/MoltenVK/blob/master/Docs/MoltenVK_Runtime_UserGuide.md#known-moltenvk-limitations
+-
+-       || screen->instance_info->have_MVK_moltenvk
+-#endif
++       || zink_driver_is_moltenvk(screen)
+       ) {
+       VkDeviceSize size = box->width;
+       VkDeviceSize offset = res->obj->offset + trans->offset;
+--- a/src/gallium/drivers/zink/zink_screen.c
++++ b/src/gallium/drivers/zink/zink_screen.c
+@@ -807,11 +807,7 @@
+          modes &= ~BITFIELD_BIT(MESA_PRIM_TRIANGLE_FAN);
+       caps->supported_prim_modes = modes;
+    }
+-#if defined(MVK_VERSION)
+-   caps->fbfetch = 0;
+-#else
+-   caps->fbfetch = screen->info.have_KHR_dynamic_rendering_local_read;
+-#endif
++   caps->fbfetch = zink_driver_is_moltenvk(screen) ? 0 : screen->info.have_KHR_dynamic_rendering_local_read;
+    caps->fbfetch_coherent = caps->fbfetch && screen->info.have_EXT_rasterization_order_attachment_access;
+ 
+    caps->memobj =
+@@ -2274,6 +2270,10 @@
+ static bool
+ zink_internal_setup_moltenvk(struct zink_screen *screen)
+ {
++   /* Without MoltenVK's private API there is no way to ask whether Metal takes
++    * a dynamic vertex stride: leave it off, as upstream does until asked. */
++   if (zink_driver_is_moltenvk(screen))
++      screen->have_dynamic_state_vertex_input_binding_stride = false;
+ #if defined(MVK_VERSION)
+    // MoltenVK only supports VK_DYNAMIC_STATE_VERTEX_INPUT_BINDING_STRIDE in newer Metal versions
+    // disable unless we can get MoltenVK to confirm it is supported
+--- a/src/gallium/drivers/zink/zink_context.c
++++ b/src/gallium/drivers/zink/zink_context.c
+@@ -6247,9 +6247,7 @@
+    ctx->gfx_pipeline_state.dyn_state2.vertices_per_patch = 1;
+    ctx->gfx_pipeline_state.uses_dynamic_stride = screen->info.have_EXT_extended_dynamic_state ||
+                                                  screen->info.have_EXT_vertex_input_dynamic_state;
+-#if defined(MVK_VERSION)
+    ctx->gfx_pipeline_state.uses_dynamic_stride = ctx->gfx_pipeline_state.uses_dynamic_stride && screen->have_dynamic_state_vertex_input_binding_stride;
+-#endif
+    ctx->compute_pipeline_state.dirty = true;
+    ctx->rp_changed = true;
+    zink_mark_atom_dirty(ctx, ZINK_ATOM_SAMPLE_MASK);

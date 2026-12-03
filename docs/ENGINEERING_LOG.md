@@ -134,3 +134,29 @@
 - **Finding:** uncapped frames on the layer take about 16 ms at 1280×720 too, as at 2560×1440 in the GLFW test. The floor is a wait, not the size of the copy (KNOWN_ISSUES).
 
 **M2 exit check: not met yet.** Vanilla 1.21.11 and 26.3 now both reach a world on the layer. Still to do: the 30-minute run with flat memory (`scripts/watch-game.sh` is ready; it needs a real 30-minute session by the user), and the conformance scenes through the game's own window path.
+
+## 2026-12-03: M3 (mod loaders, backend C)
+
+- **Forge and NeoForge on the Mac.** `ForgeInstaller` (from iOS) already writes the processor plan (`voxelium-processors.txt`). On iOS the processors ran in the game's JVM through voxelium-boot. On the Mac, the new `ForgeProcessors` runs each as its own `java -cp <jar>:<classpath> <Main-Class> <args>` process before the first launch, on the version's own Java:
+  - `Main-Class` comes from the jar's manifest;
+  - a step whose outputs are already present with the right SHA-1 is skipped;
+  - outputs are checked after each step, and a wrong file is deleted;
+  - `<plan>.done` marks the set-up finished;
+  - the log is `logs/loader-setup-<version>.log`.
+
+  `GameLauncher.prepare` runs it, and Play's "not yet" error for Forge is gone. NeoForge 26.3.0.119 (1 step, 2 s) and 21.11.48 (2 steps, 6 s) are set up. On the GL layer, the launcher turns off NeoForge's early loading window (`config/fml.toml`), which opens its own GLFW window outside our patched GLFW.
+- **`vxl`:** `install` takes `fabric|quilt|forge|neoforge`; `setup-loader <id>` runs the set-up on its own; `mod-add <id> <modrinth-project>…` installs mods with their dependencies (`ModrinthInstaller`). `launch --dry-run` doesn't run the set-up.
+- **Installed for the exit check** (newest on Modrinth for each version, checked today): Fabric Loader 0.20.1 with Sodium 0.8.14 + Iris 1.10.8 on 1.21.11, and Sodium 0.9.3 + Iris 1.11.7 on 26.3. The 26.3 dry-run on B shows KnotClient, the SDL and GL library properties and `--graphicsBackend opengl`. 139 tests pass (5 new for the processors, 1 for backend C).
+
+### Backend C: Zink on MoltenVK
+
+- **MoltenVK 1.4.2** (newest release), the universal `libMoltenVK.dylib` from the release's `MoltenVK-macos.tar`, SHA-256 checked (`scripts/fetch-moltenvk.sh`). `scripts/package-layer.sh` adds it to the layer, with its Apache-2.0 licence. It is optional: Settings → Renderer offers "OpenGL 4.6 (Zink, MoltenVK)" only when it is there (`GLBackend.zinkMoltenVK`, `vxl launch --backend zink-moltenvk`).
+- **Zink refused MoltenVK:** "Zink requires the nullDescriptor feature of KHR/EXT robustness2". MoltenVK reports `nullDescriptor=0` in 1.4.2 and on `main`. Patch 0006 makes that a warning.
+- **Every window depth buffer failed on MoltenVK** (`GL_OUT_OF_MEMORY` in "Resizing framebuffer", at context creation and after each resize). The conformance app didn't show it, because its pbuffer has no depth buffer. A probe found the pattern: every config with depth or stencil failed, and only with the GL 4.6 override (without it there is no 3.3 core context to see it in). Upstream Zink already knows the cause, "MoltenVK cannot allocate a depth buffer with `VK_IMAGE_USAGE_HOST_TRANSFER_BIT_EXT`", but its MoltenVK workarounds are behind `MVK_VERSION`, defined only when Mesa is built against MoltenVK's headers. Our single Zink serves B and C, so **patch 0007** turns them on at run time by Vulkan driver ID: the host-transfer check, the flush/invalidate on mapped memory, no framebuffer fetch, and no dynamic vertex stride. KosmicKrisp's path is unchanged (B's tests give the same results). The game also gets `MVK_CONFIG_FULL_IMAGE_VIEW_SWIZZLE=1`, which upstream sets through MoltenVK's private API.
+
+### Results (2026-12-03, Apple M4, macOS 27.0)
+
+- **Conformance on C** (`scripts/test-layer.sh`, which now has the `zink-mvk-*` runs): 14 pass in compatibility (13 + `gl_clamp` skipped in core), 1 fail. The failure is the geometry shader: MoltenVK has no geometry shaders (`geometryShader=0`), an expected failure that the script allows. Compute, SSBOs, image load/store, MDI, subgroups and 32 KB shared memory pass. The `frames` scene: 0.72 ms at 1080p, 141.8 → 144.1 MB (B: 0.67 ms, 290.5 MB).
+- **Window tests on C:** `test-glfw.sh`, `test-sdl.sh` and `test-lwjgl.sh` each have `*-mvk` runs, and all pass with 0 GL errors and GL 4.6 core on `zink Vulkan 1.4(Apple M4 (MOLTENVK))`. Uncapped frames hit the same 16 ms floor as B.
+
+**M3 exit check: not met yet.** Still to do: the user plays Fabric + Sodium + Iris (no shader pack) on 1.21.11 and 26.3 on B, and launches something on C.

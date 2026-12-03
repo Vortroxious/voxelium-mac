@@ -1,0 +1,23 @@
+Voxelium for Mac, MIT like Mesa. Zink refuses a Vulkan driver without the
+robustness2 nullDescriptor feature; MoltenVK has none. Backend C (Zink on
+MoltenVK) starts with a warning instead (docs/ENGINEERING_LOG.md, M3).
+
+diff --git a/src/gallium/drivers/zink/zink_screen.c b/src/gallium/drivers/zink/zink_screen.c
+index a58378b..d39c5d6 100644
+--- a/src/gallium/drivers/zink/zink_screen.c
++++ b/src/gallium/drivers/zink/zink_screen.c
+@@ -3887,8 +3932,12 @@ zink_internal_create_screen(const struct pipe_screen_config *config, int64_t dev
+    }
+ 
+    if (!screen->info.rb2_feats.nullDescriptor) {
+-      mesa_loge("Zink requires the nullDescriptor feature of KHR/EXT robustness2.");
+-      goto fail;
++      /* MoltenVK (1.4.2 and main) reports nullDescriptor = false. Continue for
++       * backend C: the conformance scenes and the game draw with every binding
++       * set; a descriptor left unbound becomes a null handle, which the driver
++       * may not accept.
++       */
++      mesa_logw("ZINK: the Vulkan driver has no nullDescriptor (robustness2); unbound descriptors may misbehave");
+    }
+ 
+    if (zink_set_driver_strings(screen)) {

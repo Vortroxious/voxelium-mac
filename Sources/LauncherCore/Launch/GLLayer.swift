@@ -29,6 +29,12 @@ public struct GLLayer: Sendable, Equatable {
     }
 
     func path(_ file: String) -> String { directory.appendingPathComponent(file).path }
+
+    /// Whether this layer can run `backend`: MoltenVK (backend C) is optional.
+    public func supports(_ backend: GLBackend, fileManager: FileManager = .default) -> Bool {
+        guard let driver = backend.vulkanDriver else { return true }
+        return fileManager.fileExists(atPath: path(driver))
+    }
 }
 
 /// How the game draws (PLAN.md §4).
@@ -38,11 +44,15 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
     /// VXGL: OpenGL 4.6 from Mesa Zink on KosmicKrisp (Vulkan on Metal), in a window
     /// of the patched GLFW (up to 1.21.x) or SDL3 (26.x) (backend B).
     case zinkKosmicKrisp = "zink-kosmickrisp"
+    /// VXGL on MoltenVK instead of KosmicKrisp (backend C): the route for Intel Macs
+    /// and a cross-check. No geometry shaders (MoltenVK has none).
+    case zinkMoltenVK = "zink-moltenvk"
 
     public var displayName: String {
         switch self {
         case .appleGL: "Apple OpenGL 4.1"
         case .zinkKosmicKrisp: "Voxelium GL layer: OpenGL 4.6 (Zink on Metal)"
+        case .zinkMoltenVK: "Voxelium GL layer on MoltenVK: OpenGL 4.6 (Zink)"
         }
     }
 
@@ -50,10 +60,20 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
         switch self {
         case .appleGL: "Apple OpenGL 4.1"
         case .zinkKosmicKrisp: "OpenGL 4.6 (Zink)"
+        case .zinkMoltenVK: "OpenGL 4.6 (Zink, MoltenVK)"
         }
     }
 
     public var needsLayer: Bool { self != .appleGL }
+
+    /// The Vulkan driver Zink runs on, a file of the layer.
+    public var vulkanDriver: String? {
+        switch self {
+        case .appleGL: nil
+        case .zinkKosmicKrisp: "libvulkan_kosmickrisp.dylib"
+        case .zinkMoltenVK: "libMoltenVK.dylib"
+        }
+    }
 
     /// Game arguments this backend adds for `version`. Minecraft 26.x can draw with
     /// Vulkan or OpenGL; the layer is OpenGL, so it is asked for explicitly
@@ -69,8 +89,8 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
         switch self {
         case .appleGL:
             return ([], [:])
-        case .zinkKosmicKrisp:
-            guard let layer else { throw GameLauncherError.layerMissing }
+        case .zinkKosmicKrisp, .zinkMoltenVK:
+            guard let layer, layer.supports(self) else { throw GameLauncherError.layerMissing }
             return ([
                 // LWJGL loads these instead of Mojang's GLFW or SDL3 and Apple's OpenGL.
                 "-Dorg.lwjgl.glfw.libname=\(layer.path("libglfw.dylib"))",
@@ -79,10 +99,10 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
             ], [
                 // The patched GLFW and SDL3 make their contexts with Mesa's surfaceless EGL…
                 "VXGL_EGL_LIBRARY": layer.path("libEGL_mesa.dylib"),
-                // …which runs Zink on KosmicKrisp.
+                // …which runs Zink on KosmicKrisp or MoltenVK.
                 "MESA_LOADER_DRIVER_OVERRIDE": "zink",
                 "GALLIUM_DRIVER": "zink",
-                "ZINK_VULKAN_LIBRARY": layer.path("libvulkan_kosmickrisp.dylib"),
+                "ZINK_VULKAN_LIBRARY": layer.path(vulkanDriver ?? ""),
                 // KosmicKrisp has no transform feedback, without which Zink stops at
                 // GL 2.1 (docs/ENGINEERING_LOG.md, M0).
                 "MESA_GL_VERSION_OVERRIDE": "4.6",
@@ -90,7 +110,13 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
                 // One cache folder per backend (a shared one crashed Mesa on iOS).
                 "MESA_SHADER_CACHE_DIR": shaderCache.path,
                 "LIBGL_ALWAYS_SOFTWARE": "0",
-            ])
+            ].merging(self == .zinkMoltenVK ? [
+                // MoltenVK logs every device and pipeline at info level; errors only.
+                "MVK_CONFIG_LOG_LEVEL": "1",
+                // Zink's image-view swizzles (R8G8, alpha and luminance formats);
+                // upstream Zink sets this through MoltenVK's private API.
+                "MVK_CONFIG_FULL_IMAGE_VIEW_SWIZZLE": "1",
+            ] : [:]) { a, _ in a })
         }
     }
 }

@@ -112,8 +112,8 @@ struct RendererSettingsView: View {
                     PickRow(title: b.displayName, summary: summary(b), selected: model.settings.glBackend == b) {
                         model.settings.glBackend = b
                     }
-                    .disabled(b.needsLayer && layer == nil)
-                    .opacity(b.needsLayer && layer == nil ? 0.5 : 1)
+                    .disabled(!available(b))
+                    .opacity(available(b) ? 1 : 0.5)
                 }
                 Text("This applies the next time you start Minecraft. The GL layer runs Minecraft 1.13 and newer: up to 1.21.x through GLFW, 26.x through SDL3 on OpenGL.")
                     .font(.vxCaption).foregroundStyle(VX.onSurfaceVariant).padding(.top, 4)
@@ -129,14 +129,19 @@ struct RendererSettingsView: View {
         .navigationTitle("Renderer")
     }
 
+    private func available(_ b: GLBackend) -> Bool {
+        !b.needsLayer || (layer?.supports(b) ?? false)
+    }
+
     private func summary(_ b: GLBackend) -> String {
-        switch b {
+        if !available(b) { return "Not in this build of Voxelium." }
+        return switch b {
         case .appleGL:
             "Built into macOS. Fast and stable, but no compute shaders, so some shader packs don't run."
         case .zinkKosmicKrisp:
-            layer == nil
-                ? "Not in this build of Voxelium."
-                : "OpenGL 4.6 with compute shaders, through Mesa Zink and KosmicKrisp on Metal. Experimental and slower for now."
+            "OpenGL 4.6 with compute shaders, through Mesa Zink and KosmicKrisp on Metal. Experimental and slower for now."
+        case .zinkMoltenVK:
+            "The same layer on MoltenVK instead of KosmicKrisp, for comparison (and for Intel Macs later). No geometry shaders."
         }
     }
 }

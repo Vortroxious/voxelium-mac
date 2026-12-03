@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs Layer/lwjgl-test with Minecraft's own LWJGL (from game/), each twice:
-# stock (Mojang's natives, Apple GL) and through the GL layer (build/vxgl):
+# Runs Layer/lwjgl-test with Minecraft's own LWJGL (from game/), stock, on the layer
+# and (when MoltenVK is packaged) on the layer over MoltenVK, backend C:
 #   glfw   LwjglSmoke, 1.21.11's LWJGL 3.3.3 with GLFW, on Temurin 21
 #   sdl    LwjglSdlSmoke, 26.3's LWJGL 3.4.3 with SDL3, on Temurin 25
 # Needs a JDK for javac (any 25+; /usr/libexec/java_home).
@@ -29,7 +29,7 @@ run() {  # name, java options...
   local name="$1"; shift
   if "$JAVA" -XstartOnFirstThread -Dorg.lwjgl.system.SharedLibraryExtractPath="$WS/.cache/lwjgl-natives" \
        "$@" -cp "$OUT:$CP" LwjglSmoke > "$L/$name.log" 2>&1; then status=ok; else status=FAILED; failed=1; fi
-  printf '%-6s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|ms a frame' "$L/$name.log" | tr '\n' ' ')"
+  printf '%-8s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|ms a frame' "$L/$name.log" | tr '\n' ' ')"
 }
 run stock
 VXGL_ENV=(VXGL_EGL_LIBRARY="$LAYER/libEGL_mesa.dylib"
@@ -41,6 +41,15 @@ env "${VXGL_ENV[@]}" \
   bash -c "$(declare -f run); JAVA='$JAVA' WS='$WS' OUT='$OUT' CP='$CP' L='$L' failed=0; \
     run vxgl -Dorg.lwjgl.glfw.libname='$LAYER/libglfw.dylib' -Dorg.lwjgl.opengl.libname='$LAYER/libGL_mesa.dylib'; exit \$failed" \
   || failed=1
+# Backend C: the same on MoltenVK, when it is packaged.
+MVK_ENV=("${VXGL_ENV[@]}" ZINK_VULKAN_LIBRARY="$LAYER/libMoltenVK.dylib" MVK_CONFIG_LOG_LEVEL=1 MVK_CONFIG_FULL_IMAGE_VIEW_SWIZZLE=1
+    MESA_SHADER_CACHE_DIR="$WS/.cache/mesa-shader-cache/lwjgl-test-mvk")
+if [ -f "$LAYER/libMoltenVK.dylib" ]; then
+  env "${MVK_ENV[@]}" \
+    bash -c "$(declare -f run); JAVA='$JAVA' WS='$WS' OUT='$OUT' CP='$CP' L='$L' failed=0; \
+      run vxgl-mvk -Dorg.lwjgl.glfw.libname='$LAYER/libglfw.dylib' -Dorg.lwjgl.opengl.libname='$LAYER/libGL_mesa.dylib'; exit \$failed" \
+    || failed=1
+fi
 
 # 26.3: LWJGL 3.4.3 with SDL3 on Java 25.
 JAVA25="$WS/game/runtimes/temurin-25-jre/bin/java"
@@ -58,11 +67,17 @@ run_sdl() {  # name, java options...
   if "$JAVA25" -XstartOnFirstThread --enable-native-access=ALL-UNNAMED \
        -Dorg.lwjgl.system.SharedLibraryExtractPath="$WS/.cache/lwjgl-natives" \
        "$@" -cp "$OUT34:$CP34" LwjglSdlSmoke > "$L/$name.log" 2>&1; then status=ok; else status=FAILED; failed=1; fi
-  printf '%-10s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|glGetError|ms a frame' "$L/$name.log" | tr '\n' ' ')"
+  printf '%-12s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|glGetError|ms a frame' "$L/$name.log" | tr '\n' ' ')"
 }
 run_sdl sdl-stock
 env "${VXGL_ENV[@]}" \
   bash -c "$(declare -f run_sdl); JAVA25='$JAVA25' WS='$WS' OUT34='$OUT34' CP34='$CP34' L='$L' failed=0; \
     run_sdl sdl-vxgl -Dorg.lwjgl.sdl.libname='$LAYER/libSDL3.dylib' -Dorg.lwjgl.opengl.libname='$LAYER/libGL_mesa.dylib'; exit \$failed" \
   || failed=1
+if [ -f "$LAYER/libMoltenVK.dylib" ]; then
+  env "${MVK_ENV[@]}" \
+    bash -c "$(declare -f run_sdl); JAVA25='$JAVA25' WS='$WS' OUT34='$OUT34' CP34='$CP34' L='$L' failed=0; \
+      run_sdl sdl-vxgl-mvk -Dorg.lwjgl.sdl.libname='$LAYER/libSDL3.dylib' -Dorg.lwjgl.opengl.libname='$LAYER/libGL_mesa.dylib'; exit \$failed" \
+    || failed=1
+fi
 exit $failed
