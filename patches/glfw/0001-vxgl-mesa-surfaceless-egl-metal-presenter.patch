@@ -1,0 +1,633 @@
+diff -ruN a/src/cocoa_window.m b/src/cocoa_window.m
+--- a/src/cocoa_window.m
++++ b/src/cocoa_window.m
+@@ -955,6 +955,24 @@
+     if (!createNativeWindow(window, wndconfig, fbconfig))
+         return GLFW_FALSE;
+ 
++    // VXGL: with VXGL_EGL_LIBRARY set, OpenGL comes from Mesa's surfaceless EGL
++    // (Zink) and is presented in a CAMetalLayer by vxgl_present.m.
++    _GLFWctxconfig vxglctx;
++    if (ctxconfig->client != GLFW_NO_API && _glfwVXGLEnabled() &&
++        ctxconfig->source != GLFW_OSMESA_CONTEXT_API)
++    {
++        vxglctx = *ctxconfig;
++        vxglctx.source = GLFW_EGL_CONTEXT_API;
++        ctxconfig = &vxglctx;
++
++        CAMetalLayer* layer = [CAMetalLayer layer];
++        if (window->ns.scaleFramebuffer)
++            [layer setContentsScale:[window->ns.object backingScaleFactor]];
++        [window->ns.view setLayer:layer];
++        [window->ns.view setWantsLayer:YES];
++        window->ns.layer = layer;
++    }
++
+     if (ctxconfig->client != GLFW_NO_API)
+     {
+         if (ctxconfig->source == GLFW_NATIVE_CONTEXT_API)
+@@ -968,8 +986,11 @@
+         {
+             // EGL implementation on macOS use CALayer* EGLNativeWindowType so we
+             // need to get the layer for EGL window surface creation.
+-            [window->ns.view setWantsLayer:YES];
+-            window->ns.layer = [window->ns.view layer];
++            if (!window->ns.layer)
++            {
++                [window->ns.view setWantsLayer:YES];
++                window->ns.layer = [window->ns.view layer];
++            }
+ 
+             if (!_glfwInitEGL())
+                 return GLFW_FALSE;
+@@ -1911,6 +1932,13 @@
+ 
+ EGLenum _glfwGetEGLPlatformCocoa(EGLint** attribs)
+ {
++    // VXGL: Mesa's surfaceless platform (Zink), presented by vxgl_present.m
++    if (_glfwVXGLEnabled() &&
++        _glfw.egl.EXT_platform_base && _glfw.egl.MESA_platform_surfaceless)
++    {
++        return EGL_PLATFORM_SURFACELESS_MESA;
++    }
++
+     if (_glfw.egl.ANGLE_platform_angle)
+     {
+         int type = 0;
+diff -ruN a/src/egl_context.c b/src/egl_context.c
+--- a/src/egl_context.c
++++ b/src/egl_context.c
+@@ -305,6 +305,16 @@
+     }
+ #endif
+ 
++#if defined(_GLFW_COCOA)
++    // VXGL: the pbuffer is read back and drawn into the window's CAMetalLayer
++    if (window->context.egl.vxgl ||
++        (_glfw.egl.platform == EGL_PLATFORM_SURFACELESS_MESA && _glfwVXGLEnabled()))
++    {
++        _glfwVXGLPresent(window);
++        return;
++    }
++#endif
++
+     eglSwapBuffers(_glfw.egl.display, window->context.egl.surface);
+ }
+ 
+@@ -320,6 +330,11 @@
+     }
+ #endif
+ 
++#if defined(_GLFW_COCOA)
++    if (_glfw.egl.platform == EGL_PLATFORM_SURFACELESS_MESA && _glfwVXGLEnabled())
++        _glfwVXGLSwapInterval(_glfwPlatformGetTls(&_glfw.contextSlot), interval);
++#endif
++
+     eglSwapInterval(_glfw.egl.display, interval);
+ }
+ 
+@@ -354,6 +369,10 @@
+ 
+ static void destroyContextEGL(_GLFWwindow* window)
+ {
++#if defined(_GLFW_COCOA)
++    _glfwVXGLDestroy(window);
++#endif
++
+     // NOTE: Do not unload libGL.so.1 while the X11 display is still open,
+     //       as it will make XCloseDisplay segfault
+     if (_glfw.platform.platformID != GLFW_PLATFORM_X11 ||
+@@ -408,7 +427,22 @@
+     if (_glfw.egl.handle)
+         return GLFW_TRUE;
+ 
+-    for (i = 0;  sonames[i];  i++)
++#if defined(_GLFW_COCOA)
++    // VXGL: Mesa's libEGL, named by VXGL_EGL_LIBRARY
++    if (_glfwVXGLEnabled())
++    {
++        _glfw.egl.handle = _glfwPlatformLoadModule(_glfwVXGLLibrary());
++        if (!_glfw.egl.handle)
++        {
++            _glfwInputError(GLFW_API_UNAVAILABLE,
++                            "EGL: Failed to load VXGL_EGL_LIBRARY %s",
++                            _glfwVXGLLibrary());
++            return GLFW_FALSE;
++        }
++    }
++#endif
++
++    for (i = 0;  sonames[i] && !_glfw.egl.handle;  i++)
+     {
+         _glfw.egl.handle = _glfwPlatformLoadModule(sonames[i]);
+         if (_glfw.egl.handle)
+diff -ruN a/src/internal.h b/src/internal.h
+--- a/src/internal.h
++++ b/src/internal.h
+@@ -513,6 +513,7 @@
+         EGLContext      handle;
+         EGLSurface      surface;
+         void*           client;
++        void*           vxgl;      // VXGL presenter (Cocoa, Mesa surfaceless)
+     } egl;
+ 
+     struct {
+@@ -990,6 +991,15 @@
+ 
+ GLFWbool _glfwInitEGL(void);
+ void _glfwTerminateEGL(void);
++#if defined(_GLFW_COCOA)
++// VXGL (Voxelium for Mac): Mesa surfaceless EGL presented through Metal
++GLFWbool _glfwVXGLEnabled(void);
++const char* _glfwVXGLLibrary(void);
++void _glfwVXGLPresent(_GLFWwindow* window);
++void _glfwVXGLSwapInterval(_GLFWwindow* window, int interval);
++void _glfwVXGLDestroy(_GLFWwindow* window);
++#endif
++
+ GLFWbool _glfwCreateContextEGL(_GLFWwindow* window,
+                                const _GLFWctxconfig* ctxconfig,
+                                const _GLFWfbconfig* fbconfig);
+diff -ruN a/src/vxgl_present.m b/src/vxgl_present.m
+--- a/src/vxgl_present.m
++++ b/src/vxgl_present.m
+@@ -0,0 +1,479 @@
++//========================================================================
++// VXGL presenter for GLFW on macOS (Voxelium for Mac)
++//------------------------------------------------------------------------
++// Copyright (c) 2026 Voxelium for Mac contributors
++//
++// Released under the zlib/libpng license, like the rest of GLFW (see
++// LICENSE.md in this folder's parent).
++//
++// When VXGL_EGL_LIBRARY names a Mesa libEGL, GLFW creates its OpenGL
++// contexts on Mesa's surfaceless EGL platform (Zink on a Vulkan driver such
++// as KosmicKrisp). GL's default framebuffer is then a pbuffer, which nothing
++// shows on screen, so at each buffer swap this file:
++//
++//   1. reads the pbuffer into one of two pixel-pack buffers and sets a fence,
++//   2. waits for the previous frame's fence, maps that buffer, copies the
++//      pixels into one of three shared Metal buffers and draws them into the
++//      window's CAMetalLayer.
++//
++// Waiting for the previous frame keeps at most two frames of GL work queued:
++// unthrottled, Zink on KosmicKrisp queues GPU work without limit.
++// Adapted from Voxelium for iOS (App/Voxelium/Native/VXGLFW.m, vxZinkPresent).
++//
++// The copy costs time at large sizes. An IOSurface-backed zero-copy path is
++// planned (PLAN.md, M5).
++//========================================================================
++
++#include "internal.h"
++
++#if defined(_GLFW_COCOA)
++
++#import <Metal/Metal.h>
++#import <QuartzCore/CAMetalLayer.h>
++
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++// The few GL types and enums the read-back needs (no GL headers: GLFW does not
++// use them, and Apple's would declare its own GL 4.1 entry points).
++typedef unsigned int VXGLenum;
++typedef unsigned int VXGLuint;
++typedef int VXGLint;
++typedef int VXGLsizei;
++typedef intptr_t VXGLintptr;
++typedef intptr_t VXGLsizeiptr;
++typedef unsigned int VXGLbitfield;
++typedef unsigned char VXGLboolean;
++typedef struct __VXGLsync* VXGLsync;
++
++#define VX_GL_UNSIGNED_BYTE                 0x1401
++#define VX_GL_PACK_ROW_LENGTH               0x0D02
++#define VX_GL_PACK_SKIP_ROWS                0x0D03
++#define VX_GL_PACK_SKIP_PIXELS              0x0D04
++#define VX_GL_PACK_ALIGNMENT                0x0D05
++#define VX_GL_BGRA                          0x80E1
++#define VX_GL_STREAM_READ                   0x88E1
++#define VX_GL_PIXEL_PACK_BUFFER             0x88EB
++#define VX_GL_PIXEL_PACK_BUFFER_BINDING     0x88ED
++#define VX_GL_READ_FRAMEBUFFER              0x8CA8
++#define VX_GL_READ_FRAMEBUFFER_BINDING      0x8CAA
++#define VX_GL_SYNC_GPU_COMMANDS_COMPLETE    0x9117
++#define VX_GL_SYNC_FLUSH_COMMANDS_BIT       0x00000001
++#define VX_GL_MAP_READ_BIT                  0x0001
++
++static struct
++{
++    void (*getIntegerv)(VXGLenum, VXGLint*);
++    void (*bindFramebuffer)(VXGLenum, VXGLuint);
++    void (*bindBuffer)(VXGLenum, VXGLuint);
++    void (*genBuffers)(VXGLsizei, VXGLuint*);
++    void (*deleteBuffers)(VXGLsizei, const VXGLuint*);
++    void (*bufferData)(VXGLenum, VXGLsizeiptr, const void*, VXGLenum);
++    void (*pixelStorei)(VXGLenum, VXGLint);
++    void (*readPixels)(VXGLint, VXGLint, VXGLsizei, VXGLsizei, VXGLenum, VXGLenum, void*);
++    VXGLsync (*fenceSync)(VXGLenum, VXGLbitfield);
++    VXGLenum (*clientWaitSync)(VXGLsync, VXGLbitfield, uint64_t);
++    void (*deleteSync)(VXGLsync);
++    void* (*mapBufferRange)(VXGLenum, VXGLintptr, VXGLsizeiptr, VXGLbitfield);
++    VXGLboolean (*unmapBuffer)(VXGLenum);
++    void (*flush)(void);
++    EGLBoolean (*querySurface)(EGLDisplay, EGLSurface, EGLint, EGLint*);
++} vxgl;
++
++typedef struct VXGLPresenter
++{
++    int             width, height, stride;   // read-back size and row stride
++    int             surfaceWidth, surfaceHeight;
++    VXGLuint        pbo[2];
++    VXGLsync        fence[2];
++    uint64_t        frame;
++    CAMetalLayer*   layer;                   // GLFW's, not owned
++    id<MTLDevice>   device;
++    id<MTLCommandQueue> queue;
++    id<MTLRenderPipelineState> pipeline;
++    id<MTLBuffer>   buffers[3];
++    id<MTLTexture>  textures[3];
++    dispatch_semaphore_t inFlight;
++} VXGLPresenter;
++
++static const char* kShader =
++    "#include <metal_stdlib>\n"
++    "using namespace metal;\n"
++    "struct V { float4 p [[position]]; float2 uv; };\n"
++    // One triangle covering the screen. GL rows run bottom-up and the texture's
++    // row 0 is GL's bottom row, so uv = q puts GL's top row at the top.
++    "vertex V vx(uint id [[vertex_id]]) {\n"
++    "  float2 q = float2((id << 1) & 2, id & 2);\n"
++    "  V v; v.p = float4(q * 2.0 - 1.0, 0.0, 1.0); v.uv = q; return v; }\n"
++    "fragment float4 fx(V in [[stage_in]], texture2d<float> t [[texture(0)]]) {\n"
++    "  constexpr sampler s(filter::nearest); return float4(t.sample(s, in.uv).rgb, 1.0); }\n";
++
++GLFWbool _glfwVXGLEnabled(void)
++{
++    const char* path = getenv("VXGL_EGL_LIBRARY");
++    return path && *path;
++}
++
++const char* _glfwVXGLLibrary(void)
++{
++    return getenv("VXGL_EGL_LIBRARY");
++}
++
++static GLFWbool loadGL(void)
++{
++    if (vxgl.readPixels)
++        return GLFW_TRUE;
++
++#define VXGL_LOAD(field, name) \
++    vxgl.field = (__typeof__(vxgl.field)) eglGetProcAddress(name)
++    VXGL_LOAD(getIntegerv, "glGetIntegerv");
++    VXGL_LOAD(bindFramebuffer, "glBindFramebuffer");
++    VXGL_LOAD(bindBuffer, "glBindBuffer");
++    VXGL_LOAD(genBuffers, "glGenBuffers");
++    VXGL_LOAD(deleteBuffers, "glDeleteBuffers");
++    VXGL_LOAD(bufferData, "glBufferData");
++    VXGL_LOAD(pixelStorei, "glPixelStorei");
++    VXGL_LOAD(fenceSync, "glFenceSync");
++    VXGL_LOAD(clientWaitSync, "glClientWaitSync");
++    VXGL_LOAD(deleteSync, "glDeleteSync");
++    VXGL_LOAD(mapBufferRange, "glMapBufferRange");
++    VXGL_LOAD(unmapBuffer, "glUnmapBuffer");
++    VXGL_LOAD(flush, "glFlush");
++    VXGL_LOAD(readPixels, "glReadPixels");
++#undef VXGL_LOAD
++    vxgl.querySurface = (__typeof__(vxgl.querySurface))
++        _glfwPlatformGetModuleSymbol(_glfw.egl.handle, "eglQuerySurface");
++
++    return vxgl.getIntegerv && vxgl.bindFramebuffer && vxgl.bindBuffer &&
++           vxgl.genBuffers && vxgl.deleteBuffers && vxgl.bufferData &&
++           vxgl.pixelStorei && vxgl.fenceSync && vxgl.clientWaitSync &&
++           vxgl.deleteSync && vxgl.mapBufferRange && vxgl.unmapBuffer &&
++           vxgl.flush && vxgl.readPixels && vxgl.querySurface;
++}
++
++static void releaseMetalBuffers(VXGLPresenter* p)
++{
++    for (int i = 0;  i < 3;  i++)
++    {
++        [p->textures[i] release];
++        [p->buffers[i] release];
++        p->textures[i] = nil;
++        p->buffers[i] = nil;
++    }
++}
++
++static VXGLPresenter* createPresenter(_GLFWwindow* window)
++{
++    if (!loadGL())
++    {
++        _glfwInputError(GLFW_PLATFORM_ERROR,
++                        "VXGL: Mesa's GL entry points for the presenter are missing");
++        return NULL;
++    }
++
++    CAMetalLayer* layer = (CAMetalLayer*) window->ns.layer;
++    if (![layer isKindOfClass:[CAMetalLayer class]])
++    {
++        _glfwInputError(GLFW_PLATFORM_ERROR, "VXGL: The window has no CAMetalLayer");
++        return NULL;
++    }
++
++    VXGLPresenter* p = _glfw_calloc(1, sizeof(VXGLPresenter));
++    p->device = MTLCreateSystemDefaultDevice();
++    p->queue = [p->device newCommandQueue];
++
++    NSError* error = nil;
++    id<MTLLibrary> library =
++        [p->device newLibraryWithSource:[NSString stringWithUTF8String:kShader]
++                                options:nil
++                                  error:&error];
++    if (library)
++    {
++        MTLRenderPipelineDescriptor* desc = [[MTLRenderPipelineDescriptor alloc] init];
++        id<MTLFunction> vfn = [library newFunctionWithName:@"vx"];
++        id<MTLFunction> ffn = [library newFunctionWithName:@"fx"];
++        desc.vertexFunction = vfn;
++        desc.fragmentFunction = ffn;
++        desc.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
++        p->pipeline = [p->device newRenderPipelineStateWithDescriptor:desc error:&error];
++        [vfn release];
++        [ffn release];
++        [desc release];
++        [library release];
++    }
++
++    if (!p->pipeline)
++    {
++        _glfwInputError(GLFW_PLATFORM_ERROR,
++                        "VXGL: Metal present pipeline failed: %s",
++                        error ? [[error description] UTF8String] : "no library");
++        [p->queue release];
++        [p->device release];
++        _glfw_free(p);
++        return NULL;
++    }
++
++    p->inFlight = dispatch_semaphore_create(3);
++    p->layer = layer;
++    layer.device = p->device;
++    layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
++    layer.framebufferOnly = YES;
++    layer.opaque = YES;
++    layer.maximumDrawableCount = 3;
++
++    EGLint w = 0, h = 0;
++    vxgl.querySurface(_glfw.egl.display, window->context.egl.surface, EGL_WIDTH, &w);
++    vxgl.querySurface(_glfw.egl.display, window->context.egl.surface, EGL_HEIGHT, &h);
++    p->surfaceWidth = w;
++    p->surfaceHeight = h;
++
++    fprintf(stderr, "[VXGL] Presenting Mesa EGL %d.%d (surfaceless) through Metal on %s\n",
++            _glfw.egl.major, _glfw.egl.minor, [[p->device name] UTF8String]);
++    return p;
++}
++
++// Drops queued read-backs and reallocates everything for a new size.
++// Called with the window's context current.
++static void resizePresenter(VXGLPresenter* p, int width, int height)
++{
++    for (int i = 0;  i < 2;  i++)
++    {
++        if (p->fence[i])
++        {
++            vxgl.deleteSync(p->fence[i]);
++            p->fence[i] = NULL;
++        }
++    }
++
++    if (p->pbo[0])
++        vxgl.deleteBuffers(2, p->pbo);
++
++    p->width = width;
++    p->height = height;
++    const NSUInteger align =
++        [p->device minimumLinearTextureAlignmentForPixelFormat:MTLPixelFormatBGRA8Unorm];
++    p->stride = (int) (((NSUInteger) width * 4 + align - 1) / align * align);
++    const size_t size = (size_t) p->stride * height;
++
++    VXGLint oldPack = 0;
++    vxgl.getIntegerv(VX_GL_PIXEL_PACK_BUFFER_BINDING, &oldPack);
++    vxgl.genBuffers(2, p->pbo);
++    for (int i = 0;  i < 2;  i++)
++    {
++        vxgl.bindBuffer(VX_GL_PIXEL_PACK_BUFFER, p->pbo[i]);
++        vxgl.bufferData(VX_GL_PIXEL_PACK_BUFFER, (VXGLsizeiptr) size, NULL, VX_GL_STREAM_READ);
++    }
++    vxgl.bindBuffer(VX_GL_PIXEL_PACK_BUFFER, (VXGLuint) oldPack);
++
++    // Wait out frames Metal still draws from the old buffers.
++    for (int i = 0;  i < 3;  i++)
++        dispatch_semaphore_wait(p->inFlight, DISPATCH_TIME_FOREVER);
++
++    releaseMetalBuffers(p);
++    MTLTextureDescriptor* td =
++        [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
++                                                           width:width
++                                                          height:height
++                                                       mipmapped:NO];
++    td.usage = MTLTextureUsageShaderRead;
++    td.storageMode = MTLStorageModeShared;
++    for (int i = 0;  i < 3;  i++)
++    {
++        p->buffers[i] = [p->device newBufferWithLength:size
++                                               options:MTLResourceStorageModeShared];
++        p->textures[i] = [p->buffers[i] newTextureWithDescriptor:td
++                                                          offset:0
++                                                     bytesPerRow:(NSUInteger) p->stride];
++    }
++
++    for (int i = 0;  i < 3;  i++)
++        dispatch_semaphore_signal(p->inFlight);
++
++    p->layer.drawableSize = CGSizeMake(width, height);
++    p->frame = 0;
++    fprintf(stderr, "[VXGL] Presenting %dx%d (row stride %d bytes)\n", width, height, p->stride);
++}
++
++// Shows a mapped read-back (bottom-up BGRA rows, p->stride apart) on the layer.
++static void show(VXGLPresenter* p, const void* pixels)
++{
++    dispatch_semaphore_wait(p->inFlight, DISPATCH_TIME_FOREVER);
++    const NSUInteger slot = (NSUInteger) (p->frame % 3);
++    memcpy([p->buffers[slot] contents], pixels, (size_t) p->stride * p->height);
++
++    @autoreleasepool {
++
++    id<CAMetalDrawable> drawable = [p->layer nextDrawable];
++    if (!drawable)
++    {
++        dispatch_semaphore_signal(p->inFlight);
++        return;
++    }
++
++    MTLRenderPassDescriptor* rp = [MTLRenderPassDescriptor renderPassDescriptor];
++    rp.colorAttachments[0].texture = drawable.texture;
++    rp.colorAttachments[0].loadAction = MTLLoadActionDontCare;
++    rp.colorAttachments[0].storeAction = MTLStoreActionStore;
++
++    id<MTLCommandBuffer> cb = [p->queue commandBuffer];
++    id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:rp];
++    [enc setRenderPipelineState:p->pipeline];
++    [enc setFragmentTexture:p->textures[slot] atIndex:0];
++    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
++    [enc endEncoding];
++    [cb presentDrawable:drawable];
++    dispatch_semaphore_t sem = p->inFlight;
++    [cb addCompletedHandler:^(id<MTLCommandBuffer> b) { dispatch_semaphore_signal(sem); }];
++    [cb commit];
++
++    } // autoreleasepool
++}
++
++// Queues this frame's read-back, then waits for the previous one and shows it.
++static void present(VXGLPresenter* p)
++{
++    VXGLint readFB = 0, pack = 0, align = 0, rowLength = 0, skipRows = 0, skipPixels = 0;
++    vxgl.getIntegerv(VX_GL_READ_FRAMEBUFFER_BINDING, &readFB);
++    vxgl.getIntegerv(VX_GL_PIXEL_PACK_BUFFER_BINDING, &pack);
++    vxgl.getIntegerv(VX_GL_PACK_ALIGNMENT, &align);
++    vxgl.getIntegerv(VX_GL_PACK_ROW_LENGTH, &rowLength);
++    vxgl.getIntegerv(VX_GL_PACK_SKIP_ROWS, &skipRows);
++    vxgl.getIntegerv(VX_GL_PACK_SKIP_PIXELS, &skipPixels);
++
++    const int cur = (int) (p->frame % 2), prev = 1 - cur;
++    vxgl.bindFramebuffer(VX_GL_READ_FRAMEBUFFER, 0);
++    vxgl.bindBuffer(VX_GL_PIXEL_PACK_BUFFER, p->pbo[cur]);
++    vxgl.pixelStorei(VX_GL_PACK_ALIGNMENT, 4);
++    vxgl.pixelStorei(VX_GL_PACK_ROW_LENGTH, p->stride / 4);
++    vxgl.pixelStorei(VX_GL_PACK_SKIP_ROWS, 0);
++    vxgl.pixelStorei(VX_GL_PACK_SKIP_PIXELS, 0);
++    vxgl.readPixels(0, 0, p->width, p->height, VX_GL_BGRA, VX_GL_UNSIGNED_BYTE, NULL);
++    p->fence[cur] = vxgl.fenceSync(VX_GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++    vxgl.flush();
++
++    if (p->fence[prev])
++    {
++        vxgl.clientWaitSync(p->fence[prev], VX_GL_SYNC_FLUSH_COMMANDS_BIT, 2000000000ull);
++        vxgl.deleteSync(p->fence[prev]);
++        p->fence[prev] = NULL;
++        vxgl.bindBuffer(VX_GL_PIXEL_PACK_BUFFER, p->pbo[prev]);
++        const void* pixels =
++            vxgl.mapBufferRange(VX_GL_PIXEL_PACK_BUFFER, 0,
++                                (VXGLsizeiptr) p->stride * p->height,
++                                VX_GL_MAP_READ_BIT);
++        if (pixels)
++        {
++            show(p, pixels);
++            vxgl.unmapBuffer(VX_GL_PIXEL_PACK_BUFFER);
++        }
++    }
++
++    p->frame++;
++
++    vxgl.bindBuffer(VX_GL_PIXEL_PACK_BUFFER, (VXGLuint) pack);
++    vxgl.bindFramebuffer(VX_GL_READ_FRAMEBUFFER, (VXGLuint) readFB);
++    vxgl.pixelStorei(VX_GL_PACK_ALIGNMENT, align);
++    vxgl.pixelStorei(VX_GL_PACK_ROW_LENGTH, rowLength);
++    vxgl.pixelStorei(VX_GL_PACK_SKIP_ROWS, skipRows);
++    vxgl.pixelStorei(VX_GL_PACK_SKIP_PIXELS, skipPixels);
++}
++
++// A pbuffer does not follow the window, so when the framebuffer size changes
++// it is replaced by one of the new size (with the context kept current).
++static void followFramebufferSize(_GLFWwindow* window, VXGLPresenter* p)
++{
++    int width, height;
++    _glfw.platform.getFramebufferSize(window, &width, &height);
++    if (width <= 0 || height <= 0)
++        return;
++    if (width == p->surfaceWidth && height == p->surfaceHeight)
++        return;
++
++    const EGLint attribs[] = { EGL_WIDTH, width, EGL_HEIGHT, height, EGL_NONE };
++    EGLSurface surface = eglCreatePbufferSurface(_glfw.egl.display,
++                                                 window->context.egl.config,
++                                                 attribs);
++    if (surface == EGL_NO_SURFACE)
++    {
++        _glfwInputError(GLFW_PLATFORM_ERROR,
++                        "VXGL: Failed to create a %dx%d pbuffer: 0x%X",
++                        width, height, eglGetError());
++        return;
++    }
++
++    if (!eglMakeCurrent(_glfw.egl.display, surface, surface, window->context.egl.handle))
++    {
++        _glfwInputError(GLFW_PLATFORM_ERROR,
++                        "VXGL: Failed to make the %dx%d pbuffer current: 0x%X",
++                        width, height, eglGetError());
++        eglMakeCurrent(_glfw.egl.display,
++                       window->context.egl.surface, window->context.egl.surface,
++                       window->context.egl.handle);
++        eglDestroySurface(_glfw.egl.display, surface);
++        return;
++    }
++
++    eglDestroySurface(_glfw.egl.display, window->context.egl.surface);
++    window->context.egl.surface = surface;
++    p->surfaceWidth = width;
++    p->surfaceHeight = height;
++}
++
++void _glfwVXGLPresent(_GLFWwindow* window)
++{
++    @autoreleasepool {
++
++    VXGLPresenter* p = window->context.egl.vxgl;
++    if (!p)
++    {
++        p = createPresenter(window);
++        if (!p)
++            return;
++        window->context.egl.vxgl = p;
++    }
++
++    if (p->width != p->surfaceWidth || p->height != p->surfaceHeight)
++        resizePresenter(p, p->surfaceWidth, p->surfaceHeight);
++
++    if (p->width > 0 && p->height > 0)
++        present(p);
++
++    followFramebufferSize(window, p);
++
++    } // autoreleasepool
++}
++
++void _glfwVXGLSwapInterval(_GLFWwindow* window, int interval)
++{
++    if (!window)
++        return;
++
++    CAMetalLayer* layer = (CAMetalLayer*) window->ns.layer;
++    if ([layer isKindOfClass:[CAMetalLayer class]])
++        layer.displaySyncEnabled = interval > 0;
++}
++
++// The context is no longer current here, and its GL objects go with it.
++void _glfwVXGLDestroy(_GLFWwindow* window)
++{
++    VXGLPresenter* p = window->context.egl.vxgl;
++    if (!p)
++        return;
++
++    for (int i = 0;  i < 3;  i++)
++        dispatch_semaphore_wait(p->inFlight, DISPATCH_TIME_FOREVER);
++    for (int i = 0;  i < 3;  i++)
++        dispatch_semaphore_signal(p->inFlight);
++
++    releaseMetalBuffers(p);
++    [p->pipeline release];
++    [p->queue release];
++    [p->device release];
++    dispatch_release(p->inFlight);
++    _glfw_free(p);
++    window->context.egl.vxgl = NULL;
++}
++
++#endif // _GLFW_COCOA
