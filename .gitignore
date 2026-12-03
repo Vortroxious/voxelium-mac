@@ -1,0 +1,25 @@
+# Volume and Finder litter
+.fseventsd/
+.Spotlight-V100/
+.Trashes/
+.DS_Store
+._*
+
+# Everything big or generated stays out of git (it lives on this volume)
+/build/
+/game/
+/tools/
+/third_party/*/src/
+/third_party/*/out/
+/DerivedData/
+/.cache/
+/.swiftpm/
+/.build/
+*.xcuserstate
+xcuserdata/
+
+# Secrets: never commit
+/Config/*.key
+/.oauth_client_id.txt
+*.p12
+*.mobileprovision
