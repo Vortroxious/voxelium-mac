@@ -1,6 +1,6 @@
 # PLAN: a Minecraft: Java Edition launcher for macOS with its own GL layer
 
-Status: **approved 2026-12-03. M0 and M1 done** (M1 minus the side-by-side iOS screenshots). **M2:** vanilla 1.21.11 and 26.3 (patched SDL3) both reach a world on backend B; the 30-minute run is still to do (the faster presenter is M5). **M3 in progress:** Forge/NeoForge set-up runs on the Mac, Fabric + Sodium + Iris are installed for 1.21.11 and 26.3, and backend C (Zink on MoltenVK 1.4.2) passes the conformance and window tests apart from geometry shaders. The in-game runs are still to do (see docs/ENGINEERING_LOG.md).
+Status: **approved 2026-12-03. M0 and M1 done** (M1 minus the side-by-side iOS screenshots). **M2:** vanilla 1.21.11 and 26.3 (patched SDL3) both reach a world on backend B; the 30-minute run is still to do (the faster presenter is M5). **M3 in progress:** Forge/NeoForge set-up runs on the Mac, Fabric + Sodium + Iris are installed for 1.21.11 and 26.3, and backend C (Zink on MoltenVK 1.4.2) passes the conformance and window tests apart from geometry shaders. In game: 1.21.11 Fabric + Sodium + Iris runs on B, including the user's compute pack Singularity (needs GL 4.3+), 2026-12-04; 26.3 and a run on C are still to do (see docs/ENGINEERING_LOG.md).
 Written 2026-12-03 on an Apple M4 (16 GB) running macOS 27.0, with Xcode 27.2 and Swift 6.4.2.
 The research behind it is in [docs/RESEARCH_TRANSLATION_LAYERS.md](docs/RESEARCH_TRANSLATION_LAYERS.md).
 
