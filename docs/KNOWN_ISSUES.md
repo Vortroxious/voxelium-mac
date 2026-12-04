@@ -47,6 +47,8 @@ Living list. Each entry says what fails, why, and what to do instead. Seeded on 
 - **The game's own log is log4j XML.** The file in `logs/game-*.log` keeps it raw. The app and `vxl` show it as `[LEVEL] thread: message` lines.
 
 ## Minecraft and mods
+
+- **Sodium 0.9.3 and Iris 1.11.7 for 26.3 do not load together** (2026-12-04). Sodium 0.9.3 declares it breaks Iris 1.12.0 or earlier, and 1.11.7 is the newest Iris for 26.3 on Modrinth today, so Fabric stops at start-up ("Some of your mods are incompatible", exit 1). Picking the newest release of each mod is not enough. Working pair: Sodium 0.9.2 + Iris 1.11.6. The launcher does not yet read the mods' `depends`/`breaks` before launching, so the user only sees this as a failed launch.
 - **Minecraft 26.4 defaults to the Vulkan renderer, and Iris is OpenGL-only.** Instances using Iris must choose OpenGL.
 - **OptiFine can't be redistributed.** The user provides its jar.
 
