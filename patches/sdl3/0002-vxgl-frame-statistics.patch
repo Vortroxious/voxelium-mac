@@ -1,0 +1,76 @@
+VXGL frame statistics: one line every 10 s on stderr (frames, FPS, mean and
+slowest frame, memory footprint) for the shader-pack table. VXGL_FRAME_STATS=0
+turns them off.
+
+diff --git a/src/video/cocoa/SDL_cocoavxgl.m b/src/video/cocoa/SDL_cocoavxgl.m
+--- a/src/video/cocoa/SDL_cocoavxgl.m
++++ b/src/video/cocoa/SDL_cocoavxgl.m
+@@ -53,6 +53,60 @@
+ #import <Metal/Metal.h>
+ #import <QuartzCore/CAMetalLayer.h>
+ 
++
++// Frame statistics for the shader-pack table (docs/COMPATIBILITY.md): one line
++// on stderr, which the launcher writes to the game log, every 10 s of frames.
++// Wall-clock time, frames, FPS, mean and slowest frame, and the process's memory
++// footprint (Activity Monitor's "Memory"). VXGL_FRAME_STATS=0 turns them off.
++#include <mach/mach.h>
++#include <mach/mach_time.h>
++#include <stdlib.h>
++#include <time.h>
++
++static void vxglFrameStats(void)
++{
++    static int enabled = -1;
++    static uint64_t start, last, frames, worst;
++    static mach_timebase_info_data_t timebase;
++    if (enabled < 0)
++    {
++        const char* e = getenv("VXGL_FRAME_STATS");
++        enabled = !(e && e[0] == '0');
++        mach_timebase_info(&timebase);
++    }
++    if (!enabled)
++        return;
++    const uint64_t now = mach_absolute_time() * timebase.numer / timebase.denom;
++    if (start == 0)
++    {
++        start = last = now;
++        return;
++    }
++    const uint64_t dt = now - last;
++    last = now;
++    frames++;
++    if (dt > worst)
++        worst = dt;
++    if (now - start < 10000000000ull)
++        return;
++
++    const double seconds = (now - start) / 1e9;
++    task_vm_info_data_t vm;
++    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
++    const double footprintMB = task_info(mach_task_self(), TASK_VM_INFO, (task_info_t) &vm, &count) == KERN_SUCCESS
++        ? vm.phys_footprint / 1048576.0 : -1.0;
++    char clock[16];
++    const time_t t = time(NULL);
++    struct tm local;
++    localtime_r(&t, &local);
++    strftime(clock, sizeof clock, "%H:%M:%S", &local);
++    fprintf(stderr, "[VXGL] %s frames: %llu in %.1f s, %.1f fps, mean %.2f ms, slowest %.1f ms, footprint %.0f MB\n",
++            clock, (unsigned long long) frames, seconds, frames / seconds, seconds * 1000.0 / frames, worst / 1e6, footprintMB);
++    start = now;
++    frames = 0;
++    worst = 0;
++}
++
+ #ifndef EGL_PLATFORM_SURFACELESS_MESA
+ #define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
+ #endif
+@@ -766,6 +820,7 @@
+         if (!p->pipeline && !CreatePresenter(p)) {
+             return false;
+         }
++        vxglFrameStats();
+ 
+         p->layer.displaySyncEnabled = vx.swap_interval != 0;
+         if (p->width != p->surfaceWidth || p->height != p->surfaceHeight || p->pboContext != current) {

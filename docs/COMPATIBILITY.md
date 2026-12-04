@@ -17,15 +17,17 @@ Results:
 
 ## Iris shader packs (main matrix)
 
+How these are measured (M4, from 2026-12-04): packs installed with `vxl pack-add` (newest Modrinth release for the version, checked 2026-12-04). One game session per backend, the same world and spot, render distance 8, each pack chosen in Iris's Shader Packs screen and left for about 60 s. `scripts/pack-report.py` splits the game log by pack: FPS from the VXGL presenter's 10-second lines (B and C; the presenter's 16 ms floor caps it near 60 until M5), memory from those lines or `scripts/watch-game.sh`, and the errors Iris logs. Backend A has no presenter, so no FPS from the log. Static scan of all 8 packs (with Singularity): none has geometry or tessellation programs, so MoltenVK's lack of geometry shaders rules none out.
+
 | Pack | Version | MC | Loader + mods | Backend | Result | FPS (scene) | Memory | Date | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| Complementary Reimagined | | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C/D | | | | | |
-| BSL | | | | | | | | | |
-| Sildur's Vibrant | | | | | | | | | |
-| MakeUp Ultra Fast | | | | | | | | | |
-| Mellow (compute, stretch) | | | | | | | | | |
-| Noble (compute, stretch) | | | | | | | | | |
-| Photon (compute, stretch) | | | | | | | | | Expected Fail on every backend: needs 36 KB of threadgroup memory, Apple GPUs have 32 KB (first-hand, Voxelium) |
+| Complementary Reimagined | r5.10.1 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | Static scan: 3 compute programs (`#version 430`, optional coloured lighting), no geometry |
+| BSL | 10.1.8 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | 3 compute programs (`#version 430`), no geometry |
+| Sildur's Vibrant (Extreme) | 2.02 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | No compute, no geometry (`#version 120`) |
+| MakeUp Ultra Fast | 9.6b | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | No compute, no geometry (`#version 120`) |
+| Mellow (compute, stretch) | 3.5 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | 10 compute programs; ran on Zink-KK on Voxelium iOS |
+| Noble (compute, stretch) | 1.9.9 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | 8 compute programs; `iris.features.required = SSBO COMPUTE_SHADERS`, so Iris should refuse it on A |
+| Photon (compute, stretch) | v1.4 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | 10 compute programs. Expected Fail on every backend: an older Photon needed 36 KB of threadgroup memory, Apple GPUs have 32 KB (first-hand, Voxelium); v1.4 not yet tried |
 | Singularity (the user's own pack, not public; requires `CUSTOM_IMAGES SSBO COMPUTE_SHADERS PER_BUFFER_BLENDING`, `#version 460`, 7 compute programs, image atomics, shared memory) | 2026-12-02 build | 1.21.11, 26.3 | Fabric 0.20.1 + Sodium 0.8.14 + Iris 1.10.8 (1.21.11); Sodium 0.9.2 + Iris 1.11.6 (26.3) | B; C on 26.3 | **Works** on B on both (user: "it works"); loads and runs on C on 26.3 | not measured | not measured | 2026-12-04 | First pack that cannot run on Apple GL 4.1 at all (it needs GL 4.3+ features) and runs on the layer. Pack loaded on `zink Vulkan 1.4(Apple M4 (MESA_KOSMICKRISP))`, GL 4.6 core, Mesa 27.0.0-devel; world joined 17 s after selecting it; 0 errors in the log. On 26.3 (a pack written for 1.21.11) it loaded in game and ran about 45 s with no errors. On C (26.3) it ran about 77 s in a world with no errors; the pack has no geometry programs, so MoltenVK's lack of them doesn't matter. Not tried on A (Iris would refuse the required features) |
 
 ## Vanilla and loaders

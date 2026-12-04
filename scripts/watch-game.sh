@@ -19,7 +19,8 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-find_game() { pgrep -f "net.minecraft.client.main.Main" | head -1; }
+# Vanilla, Fabric/Quilt (Knot) and Forge/NeoForge (BootstrapLauncher) main classes.
+find_game() { pgrep -f "net.minecraft.client.main.Main|launch.knot.KnotClient|cpw.mods.bootstraplauncher|net.neoforged.fml.startup" | head -1; }
 echo "waiting up to ${WAIT}s for Minecraft to start…"
 waited=0; pid=""
 while [ -z "$pid" ]; do
@@ -31,17 +32,17 @@ done
 
 args="$(ps -o args= -p "$pid" || true)"
 backend="apple-gl"
-case "$args" in *org.lwjgl.glfw.libname=*vxgl*) backend="zink-kosmickrisp" ;; esac
+case "$args" in *org.lwjgl.vulkan.libname=*vxgl*) backend="zink-moltenvk" ;; *org.lwjgl.opengl.libname=*vxgl*) backend="zink-kosmickrisp" ;; esac
 version="$(printf '%s\n' "$args" | tr ' ' '\n' | grep -A1 '^--version$' | tail -1)"
 mkdir -p "$LOGS/memory"
 CSV="$LOGS/memory/game-$(date +%Y%m%dT%H%M%S).csv"
-echo "# pid=$pid version=$version backend=$backend interval=${INTERVAL}s" > "$CSV"
+start=$(date +%s)
+echo "# pid=$pid version=$version backend=$backend interval=${INTERVAL}s start=$start" > "$CSV"
 echo "seconds,rss_mb,footprint_mb,ioaccelerator_mb" >> "$CSV"
 echo "watching pid $pid ($version on $backend) → $CSV"
 # Keep the Mac from idle-sleeping while the game runs (a sleep would split the run).
 caffeinate -i -w "$pid" &
 
-start=$(date +%s)
 while kill -0 "$pid" 2>/dev/null; do
   now=$(( $(date +%s) - start ))
   rss_kb="$(ps -o rss= -p "$pid" 2>/dev/null | tr -d ' ' || true)"

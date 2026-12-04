@@ -24,6 +24,8 @@ usage: vxl <command> [args] [--root DIR]
                                      (otherwise done at its first launch)
   mod-add <id> <modrinth-project>... newest compatible Modrinth version, with its required
                                      dependencies, into the version's mods folder
+  pack-add <id> <modrinth-project>... newest Iris shader pack release for the version, into its
+                                     shaderpacks folder
   mod-check <id>                     what Fabric/Quilt will refuse: missing mods, wrong
                                      versions, `breaks` (also shown before launch)
   inspect <mods|resourcepacks|shaderpacks> <file>...
@@ -234,6 +236,26 @@ do {
             if !report.succeeded { exit(1) }
         }
         for problem in ModCheck.problems(versionID: id, paths: p) { print("warning: \(problem)") }
+
+    case "pack-add":
+        guard rest.count >= 2 else { print(usage); exit(2) }
+        let id = rest[0]
+        let resolved = try VersionResolver(paths: p).resolve(id)
+        let mc = resolved.baseVersionID
+        let manager = ContentManager(gameDirectory: resolved.isModded ? try p.instanceDir(id) : p.gameDir)
+        let modrinth = ModrinthInstaller()
+        for project in rest.dropFirst() {
+            let versions = try await modrinth.api.versions(
+                project: project, loaders: ModrinthAPI.loaders(for: .shaderPacks, gameLoader: nil), gameVersion: mc)
+            guard let version = ModrinthAPI.preferred(versions) else { fail("\(project) has no Iris build for \(mc)") }
+            let installed = try await modrinth.installedProjects(manager, kind: .shaderPacks)
+            let plan = try await modrinth.plan(version, title: project, kind: .shaderPacks, gameVersion: mc, gameLoader: nil,
+                                               installed: [])
+            let report = try await modrinth.install(plan, kind: .shaderPacks, into: manager, replacing: installed)
+            print("\(project) \(version.versionNumber)")
+            printReport(report)
+            if !report.succeeded { exit(1) }
+        }
 
     case "mod-check":
         guard let id = rest.first else { print(usage); exit(2) }
