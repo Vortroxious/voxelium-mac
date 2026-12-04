@@ -26,6 +26,13 @@ public final class LwjglSdlSmoke {
 
     public static void main(String[] args) {
         int frames = args.length > 0 ? Integer.parseInt(args[0]) : 180;
+        // 26.x looks for Vulkan devices before it opens its OpenGL window, which loads
+        // LWJGL's Vulkan library (MoltenVK on macOS) into the process.
+        if (Boolean.getBoolean("vxgl.test.vulkanProbe")) {
+            // VK loads the library in its static initialiser (org.lwjgl.vulkan.libname).
+            String vkPath = org.lwjgl.vulkan.VK.getFunctionProvider() instanceof org.lwjgl.system.SharedLibrary lib ? lib.getPath() : null;
+            System.out.println("LWJGL's Vulkan library: " + vkPath);
+        }
         if (!SDLInit.SDL_Init(SDLInit.SDL_INIT_VIDEO)) fail("SDL_Init");
         int v = SDLVersion.SDL_GetVersion();
         System.out.println("SDL " + (v / 1000000) + "." + (v / 1000 % 1000) + "." + (v % 1000)

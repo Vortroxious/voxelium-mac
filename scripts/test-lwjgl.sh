@@ -55,7 +55,7 @@ fi
 JAVA25="$WS/game/runtimes/temurin-25-jre/bin/java"
 [ -x "$JAVA25" ] || { echo "Temurin 25 is not installed (vxl java install 25)" >&2; exit 1; }
 CP34=""
-for m in lwjgl lwjgl-sdl lwjgl-opengl; do
+for m in lwjgl lwjgl-sdl lwjgl-opengl lwjgl-vulkan; do
   CP34="$CP34:$LIBS/$m/3.4.3/$m-3.4.3.jar:$LIBS/$m/3.4.3/$m-3.4.3-natives-macos-arm64.jar"
 done
 CP34="${CP34#:}"
@@ -79,5 +79,20 @@ if [ -f "$LAYER/libMoltenVK.dylib" ]; then
     bash -c "$(declare -f run_sdl); JAVA25='$JAVA25' WS='$WS' OUT34='$OUT34' CP34='$CP34' L='$L' failed=0; \
       run_sdl sdl-vxgl-mvk -Dorg.lwjgl.sdl.libname='$LAYER/libSDL3.dylib' -Dorg.lwjgl.opengl.libname='$LAYER/libGL_mesa.dylib'; exit \$failed" \
     || failed=1
+  # 26.x's Vulkan device probe: with LWJGL's own MoltenVK, Zink's is a second copy
+  # (Objective-C "implemented in both"); with org.lwjgl.vulkan.libname set to ours,
+  # as the launcher does on backend C, there must be one.
+  env "${MVK_ENV[@]}" \
+    bash -c "$(declare -f run_sdl); JAVA25='$JAVA25' WS='$WS' OUT34='$OUT34' CP34='$CP34' L='$L' failed=0; \
+      run_sdl sdl-mvk-probe2 -Dvxgl.test.vulkanProbe=true -Dorg.lwjgl.sdl.libname='$LAYER/libSDL3.dylib' -Dorg.lwjgl.opengl.libname='$LAYER/libGL_mesa.dylib'; \
+      run_sdl sdl-mvk-probe1 -Dvxgl.test.vulkanProbe=true -Dorg.lwjgl.vulkan.libname='$LAYER/libMoltenVK.dylib' -Dorg.lwjgl.sdl.libname='$LAYER/libSDL3.dylib' -Dorg.lwjgl.opengl.libname='$LAYER/libGL_mesa.dylib'; exit \$failed" \
+    || failed=1
+  for run in sdl-mvk-probe2 sdl-mvk-probe1; do
+    copies=$(grep -c 'Class MVK.* is implemented in both' "$L/$run.log" || true)
+    printf '%-12s MoltenVK classes loaded twice: %s\n' "$run" "$copies"
+  done
+  if grep -q 'is implemented in both' "$L/sdl-mvk-probe1.log"; then
+    echo "sdl-mvk-probe1 FAILED: two copies of MoltenVK with org.lwjgl.vulkan.libname set" >&2; failed=1
+  fi
 fi
 exit $failed

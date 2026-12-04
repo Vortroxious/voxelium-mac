@@ -58,7 +58,9 @@ import Testing
         #expect(c.environment["ZINK_VULKAN_LIBRARY"] == "\(layer.directory.path)/libMoltenVK.dylib")
         #expect(c.environment["MVK_CONFIG_LOG_LEVEL"] == "1")
         #expect(c.environment["MVK_CONFIG_FULL_IMAGE_VIEW_SWIZZLE"] == "1")
-        #expect(c.jvm == (try GLBackend.zinkKosmicKrisp.configuration(layer: layer, shaderCache: dir.url)).jvm)
+        // One MoltenVK in the process: LWJGL's Vulkan (26.x's device probe) loads ours too.
+        #expect(c.jvm == (try GLBackend.zinkKosmicKrisp.configuration(layer: layer, shaderCache: dir.url)).jvm
+                + ["-Dorg.lwjgl.vulkan.libname=\(layer.directory.path)/libMoltenVK.dylib"])
         #expect(try GLBackend.zinkKosmicKrisp.configuration(layer: layer, shaderCache: dir.url).environment["MVK_CONFIG_LOG_LEVEL"] == nil)
     }
 

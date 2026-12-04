@@ -24,6 +24,8 @@ usage: vxl <command> [args] [--root DIR]
                                      (otherwise done at its first launch)
   mod-add <id> <modrinth-project>... newest compatible Modrinth version, with its required
                                      dependencies, into the version's mods folder
+  mod-check <id>                     what Fabric/Quilt will refuse: missing mods, wrong
+                                     versions, `breaks` (also shown before launch)
   inspect <mods|resourcepacks|shaderpacks> <file>...
 Root: --root, else $VXL_ROOT, else ~/Library/Application Support/Voxelium for Mac.
 """
@@ -169,6 +171,7 @@ do {
             }
         }
         print("Java \(prepared.java.javaVersion) at \(prepared.java.home.path); renderer: \(backend.displayName)")
+        for problem in ModCheck.problems(versionID: id, paths: p) { print("warning: \(problem)") }
         if argv.contains("--dry-run") {
             let backendKeys = try backend.configuration(layer: launcher.layer, shaderCache: p.shaderCacheDir).environment.keys
             for key in backendKeys.sorted() { print("\(key)=\(prepared.command.environment[key] ?? "")") }
@@ -230,6 +233,14 @@ do {
             printReport(report)
             if !report.succeeded { exit(1) }
         }
+        for problem in ModCheck.problems(versionID: id, paths: p) { print("warning: \(problem)") }
+
+    case "mod-check":
+        guard let id = rest.first else { print(usage); exit(2) }
+        let problems = ModCheck.problems(versionID: id, paths: p)
+        if problems.isEmpty { print("\(id): no mod problems found") }
+        for problem in problems { print(problem) }
+        if !problems.isEmpty { exit(1) }
 
     case "inspect":
         guard rest.count >= 2, let kind = ContentKind(rawValue: rest[0]) else { print(usage); exit(2) }

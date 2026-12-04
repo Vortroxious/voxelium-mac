@@ -65,3 +65,24 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
         }
     }
 }
+
+/// A stored (uncompressed) zip with arbitrary entry names, for paths `zip` won't write.
+func storedZip(_ entries: [(String, Data)], to out: URL) throws -> URL {
+    var body = Data(), central = Data()
+    func put(_ d: inout Data, _ values: [(Int, Int)]) {
+        for (v, size) in values { for i in 0 ..< size { d.append(UInt8((v >> (8 * i)) & 0xFF)) } }
+    }
+    for (name, data) in entries {
+        let n = Data(name.utf8), offset = body.count
+        put(&body, [(0x04034b50, 4), (20, 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 4), (data.count, 4), (data.count, 4), (n.count, 2), (0, 2)])
+        body.append(n)
+        body.append(data)
+        put(&central, [(0x02014b50, 4), (20, 2), (20, 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 4), (data.count, 4), (data.count, 4),
+                       (n.count, 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 4), (offset, 4)])
+        central.append(n)
+    }
+    var eocd = Data()
+    put(&eocd, [(0x06054b50, 4), (0, 2), (0, 2), (entries.count, 2), (entries.count, 2), (central.count, 4), (body.count, 4), (0, 2)])
+    try (body + central + eocd).write(to: out)
+    return out
+}

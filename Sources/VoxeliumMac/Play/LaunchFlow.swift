@@ -2,15 +2,39 @@
 import SwiftUI
 import LauncherCore
 
-/// Starting a version from any Play button: the shader render-distance check first, then
-/// `launchVersion`. The same steps the Installed row's Play menu always took.
+/// Starting a version from any Play button: the mod check (Fabric/Quilt mods that won't
+/// load together), then the shader render-distance check, then `launchVersion`.
 @MainActor
 final class LaunchFlow: ObservableObject {
     @Published var advice: ShaderLaunchAdvice?
+    /// What Fabric or Quilt will refuse; set while the warning is up.
+    @Published var modProblems: [ModProblem]?
     private var pendingID: String?
 
     func play(_ id: String, model: LauncherModel, minecraft: MinecraftLauncher, accounts: AccountModel) {
         pendingID = id
+        guard let paths = model.paths else { return checkShaders(model: model, minecraft: minecraft, accounts: accounts) }
+        Task {
+            // Reads every mod jar (and the jars nested in them): off the main thread.
+            let problems = await Task.detached { ModCheck.problems(versionID: id, paths: paths) }.value
+            guard pendingID == id else { return }
+            if problems.isEmpty {
+                checkShaders(model: model, minecraft: minecraft, accounts: accounts)
+            } else {
+                for p in problems { model.log.warning("launch", "Mod problem in \(id): \(p)") }
+                modProblems = problems
+            }
+        }
+    }
+
+    func playDespiteMods(model: LauncherModel, minecraft: MinecraftLauncher, accounts: AccountModel) {
+        guard let id = pendingID else { return }
+        model.log.info("launch", "Mod warning for \(id): played anyway")
+        checkShaders(model: model, minecraft: minecraft, accounts: accounts)
+    }
+
+    private func checkShaders(model: LauncherModel, minecraft: MinecraftLauncher, accounts: AccountModel) {
+        guard let id = pendingID else { return }
         if let dir = model.gameDirectory(for: id), let found = ShaderLaunchAdvice.check(gameDirectory: dir) {
             model.log.info("launch", "Shader render-distance warning shown for \(id): \(found.shaderPack) at render distance \(found.renderDistance)")
             advice = found
@@ -43,6 +67,11 @@ final class LaunchFlow: ObservableObject {
         pendingID = nil
     }
 
+    func cancelForMods(model: LauncherModel) {
+        if let id = pendingID { model.log.info("launch", "Mod warning for \(id): cancelled") }
+        pendingID = nil
+    }
+
     private func start(model: LauncherModel, minecraft: MinecraftLauncher, accounts: AccountModel) {
         guard let id = pendingID else { return }
         pendingID = nil
@@ -50,7 +79,7 @@ final class LaunchFlow: ObservableObject {
     }
 }
 
-/// The shader warning for a page that holds a `LaunchFlow`.
+/// The mod and shader warnings for a page that holds a `LaunchFlow`.
 struct LaunchFlowDialogs: ViewModifier {
     @ObservedObject var flow: LaunchFlow
     @EnvironmentObject var model: LauncherModel
@@ -58,7 +87,14 @@ struct LaunchFlowDialogs: ViewModifier {
     @EnvironmentObject var accounts: AccountModel
 
     func body(content: Content) -> some View {
-        content.confirmationDialog("Render distance \(flow.advice?.renderDistance ?? 0) with shaders", isPresented: Binding(
+        content.alert("These mods won't load together", isPresented: Binding(
+            get: { flow.modProblems != nil }, set: { if !$0 { flow.modProblems = nil } })) {
+            Button("Play anyway") { flow.playDespiteMods(model: model, minecraft: minecraft, accounts: accounts) }
+            Button("Cancel", role: .cancel) { flow.cancelForMods(model: model) }
+        } message: {
+            Text(modMessage(flow.modProblems ?? []))
+        }
+        .confirmationDialog("Render distance \(flow.advice?.renderDistance ?? 0) with shaders", isPresented: Binding(
             get: { flow.advice != nil }, set: { if !$0 { flow.advice = nil } }), titleVisibility: .visible) {
             Button("Lower to \(ShaderLaunchAdvice.suggestedRenderDistance) and play") { flow.lowerAndPlay(model: model, minecraft: minecraft, accounts: accounts) }
             Button("Play anyway") { flow.playAnyway(model: model, minecraft: minecraft, accounts: accounts) }
@@ -67,6 +103,14 @@ struct LaunchFlowDialogs: ViewModifier {
             Text("With the shader pack \(flow.advice?.shaderPack ?? "") on, render distances above \(ShaderLaunchAdvice.comfortableRenderDistance) can use more memory than the game is given (Settings → Game), and the game closes. \(ShaderLaunchAdvice.suggestedRenderDistance)–\(ShaderLaunchAdvice.comfortableRenderDistance) works well.")
         }
     }
+}
+
+/// The mod warning's text: the first few problems and what to do about them.
+func modMessage(_ problems: [ModProblem]) -> String {
+    let shown = problems.prefix(6).map { "• \($0)" }
+    let more = problems.count > shown.count ? ["…and \(problems.count - shown.count) more (Settings → Logs)."] : []
+    let loader = "The mod loader will stop at start-up. Change the mods under the version's Mods, then play again."
+    return (shown + more + ["", loader]).joined(separator: "\n")
 }
 
 extension View {

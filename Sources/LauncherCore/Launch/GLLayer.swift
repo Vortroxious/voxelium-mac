@@ -96,7 +96,13 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
                 "-Dorg.lwjgl.glfw.libname=\(layer.path("libglfw.dylib"))",
                 "-Dorg.lwjgl.sdl.libname=\(layer.path("libSDL3.dylib"))",
                 "-Dorg.lwjgl.opengl.libname=\(layer.path("libGL_mesa.dylib"))",
-            ], [
+            ] + (self == .zinkMoltenVK ? [
+                // 26.x looks for Vulkan devices at start-up with LWJGL's own MoltenVK;
+                // Zink then loads ours, and two copies of MoltenVK's Objective-C classes
+                // in one process "may cause spurious casting failures and mysterious
+                // crashes". Same path, so dyld loads one copy (docs/KNOWN_ISSUES.md).
+                "-Dorg.lwjgl.vulkan.libname=\(layer.path("libMoltenVK.dylib"))",
+            ] : []), [
                 // The patched GLFW and SDL3 make their contexts with Mesa's surfaceless EGL…
                 "VXGL_EGL_LIBRARY": layer.path("libEGL_mesa.dylib"),
                 // …which runs Zink on KosmicKrisp or MoltenVK.
