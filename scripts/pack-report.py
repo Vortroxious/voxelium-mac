@@ -68,6 +68,9 @@ def read_log(path):
                 # MoltenVK puts the reason on the next line.
                 mvk_detail = False
                 events.append((stamp or 0, 'STDERR-ERROR', '  ' + line.strip()))
+            elif line.startswith('Failed to create MTLLibrary') or line.startswith('[kk-msl] begin'):
+                # KosmicKrisp's Metal compile errors (patch 0009 then prints the source as [kk-msl] lines).
+                events.append((stamp or 0, 'STDERR-ERROR', line.strip()))
             elif line.startswith('[VXGL]') or line.startswith('MESA:') or line.startswith('WARNING: Some incorrect'):
                 level_ = 'STDERR-ERROR' if 'error' in line.lower() else 'STDERR'
                 events.append((stamp or 0, level_, line.strip()))

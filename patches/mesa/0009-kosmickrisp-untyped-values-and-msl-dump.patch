@@ -1,0 +1,139 @@
+diff --git a/src/kosmickrisp/bridge/mtl_compiler.m b/src/kosmickrisp/bridge/mtl_compiler.m
+index f0f6a61..92ed5e5 100644
+--- a/src/kosmickrisp/bridge/mtl_compiler.m
++++ b/src/kosmickrisp/bridge/mtl_compiler.m
+@@ -7,6 +7,8 @@
+ #include "mtl_compiler.h"
+ #include "mtl_format.h"
+ 
++#include <string.h>
++
+ #include <Metal/MTL4ComputePipeline.h>
+ #include <Metal/MTL4LibraryDescriptor.h>
+ #include <Metal/MTL4LibraryFunctionDescriptor.h>
+@@ -58,6 +60,21 @@
+ 
+       if (lib == nil) {
+          fprintf(stderr, "Failed to create MTLLibrary: %s\n", [error.localizedDescription UTF8String]);
++         /* VXGL: print the generated source of the first few failures, with
++          * line numbers, so a game log is enough to see what went wrong. */
++         static int dumped = 0;
++         if (__atomic_fetch_add(&dumped, 1, __ATOMIC_RELAXED) < 3) {
++            fprintf(stderr, "[kk-msl] begin generated source\n");
++            int line = 1;
++            const char *p = src;
++            while (*p) {
++               const char *end = strchr(p, '\n');
++               int len = end ? (int)(end - p) : (int)strlen(p);
++               fprintf(stderr, "[kk-msl] %4d  %.*s\n", line++, len, p);
++               p += len + (end ? 1 : 0);
++            }
++            fprintf(stderr, "[kk-msl] end generated source\n");
++         }
+       }
+ 
+       return lib;
+diff --git a/src/kosmickrisp/compiler/msl_type_inference.c b/src/kosmickrisp/compiler/msl_type_inference.c
+index 783ae14..7573419 100644
+--- a/src/kosmickrisp/compiler/msl_type_inference.c
++++ b/src/kosmickrisp/compiler/msl_type_inference.c
+@@ -855,11 +855,71 @@ msl_src_as_const(struct nir_to_msl_ctx *ctx, nir_src *src)
+    }
+ }
+ 
++static void
++propagate_all(struct hash_table *types, nir_shader *shader)
++{
++   bool progress;
++   do {
++      progress = false;
++      nir_foreach_function_impl(impl, shader) {
++         nir_foreach_block(block, impl) {
++            nir_foreach_instr(instr, block) {
++               progress |= propagate_types(types, instr);
++            }
++         }
++      }
++   } while (progress);
++}
++
++static bool
++default_if_untyped(struct hash_table *types, void *key)
++{
++   if (get_type(types, key) != TYPE_NONE)
++      return false;
++   set_type(types, key, TYPE_GENERIC_DATA);
++   return true;
++}
++
++static bool
++default_untyped(struct hash_table *types, nir_shader *shader)
++{
++   bool changed = false;
++   nir_foreach_function_impl(impl, shader) {
++      nir_foreach_block(block, impl) {
++         nir_foreach_instr(instr, block) {
++            if (instr->type == nir_instr_type_alu) {
++               nir_alu_instr *alu = nir_instr_as_alu(instr);
++               changed |= default_if_untyped(types, &alu->def);
++               for (unsigned i = 0; i < nir_op_infos[alu->op].num_inputs; i++)
++                  changed |= default_if_untyped(types, &alu->src[i].src);
++            } else if (instr->type == nir_instr_type_intrinsic) {
++               nir_intrinsic_instr *intr = nir_instr_as_intrinsic(instr);
++               switch (intr->intrinsic) {
++               case nir_intrinsic_decl_reg:
++                  changed |= default_if_untyped(types, &intr->def);
++                  break;
++               case nir_intrinsic_load_reg:
++                  changed |= default_if_untyped(types, &intr->def);
++                  changed |= default_if_untyped(types, &intr->src[0]);
++                  break;
++               case nir_intrinsic_store_reg:
++                  changed |= default_if_untyped(types, &intr->src[0]);
++                  changed |= default_if_untyped(types, &intr->src[1]);
++                  break;
++               default:
++                  break;
++               }
++            }
++         }
++      }
++   }
++   return changed;
++}
++
+ struct hash_table *
+ msl_infer_types(nir_shader *shader)
+ {
+    struct hash_table *types = _mesa_pointer_hash_table_create(NULL);
+-   bool progress = false;
+    // First, seed the types for every instruction for every source and def
+    nir_foreach_function_impl(impl, shader) {
+       nir_foreach_block(block, impl) {
+@@ -869,16 +929,16 @@ msl_infer_types(nir_shader *shader)
+       }
+    }
+ 
+-   do {
+-      progress = false;
+-      nir_foreach_function_impl(impl, shader) {
+-         nir_foreach_block(block, impl) {
+-            nir_foreach_instr(instr, block) {
+-               progress |= propagate_types(types, instr);
+-            }
+-         }
+-      }
+-   } while (progress);
++   propagate_all(types, shader);
++
++   /* VXGL: types only flow from uses back to defs, so a mov/vec chain or a
++    * register whose uses give no type (Noble's deferred programs build a
++    * constant vec3 this way) stays TYPE_NONE. It was then never declared and
++    * its constants printed as "UNTYPED!", and Metal rejected the whole
++    * library. Treat what is left as opaque data (uint, the same as registers
++    * are stored) and let the uses that do have a type refine it. */
++   if (default_untyped(types, shader))
++      propagate_all(types, shader);
+    return types;
+ }
+ 
