@@ -210,6 +210,11 @@ static result scene_info(void) {
            glGetString(GL_SHADING_LANGUAGE_VERSION), compat ? "compatibility" : "core", num_ext, extra);
     for (unsigned i = 0; i < sizeof want / sizeof want[0]; i++)
         printf("  %s: %s\n", want[i], has_ext(want[i]) ? "yes" : "no");
+    GLint units = 0, combined = 0, vs_units = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
+    glGetIntegerv(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &combined);
+    glGetIntegerv(GL_MAX_VERTEX_TEXTURE_IMAGE_UNITS, &vs_units);
+    printf("  texture units: fragment %d, vertex %d, combined %d\n", units, vs_units, combined);
     return say(PASS, "GL %d.%d", ver / 10, ver % 10);
 }
 

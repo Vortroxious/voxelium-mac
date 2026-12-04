@@ -71,6 +71,11 @@ int vx_vulkan_info(const char *driver_path) {
     printf("  robustness2: robustBufferAccess2=%u robustImageAccess2=%u nullDescriptor=%u\n",
            rb2.robustBufferAccess2, rb2.robustImageAccess2, rb2.nullDescriptor);
     printf("  maxComputeSharedMemorySize=%u\n", p2.properties.limits.maxComputeSharedMemorySize);
+    const VkPhysicalDeviceLimits *lim = &p2.properties.limits;
+    printf("  per stage: samplers=%u sampledImages=%u storageImages=%u uniformBuffers=%u storageBuffers=%u resources=%u\n",
+           lim->maxPerStageDescriptorSamplers, lim->maxPerStageDescriptorSampledImages, lim->maxPerStageDescriptorStorageImages,
+           lim->maxPerStageDescriptorUniformBuffers, lim->maxPerStageDescriptorStorageBuffers, lim->maxPerStageResources);
+    printf("  per set: samplers=%u sampledImages=%u\n", lim->maxDescriptorSetSamplers, lim->maxDescriptorSetSampledImages);
     PFN_vkDestroyInstance Destroy = (PFN_vkDestroyInstance)gipa(inst, "vkDestroyInstance");
     Destroy(inst, NULL);
     printf("VULKAN_INFO_OK\n");
