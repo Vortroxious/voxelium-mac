@@ -36,6 +36,8 @@
     X(glUnmapBuffer, PFNGLUNMAPBUFFERPROC)                                                             \
     X(glGenVertexArrays, PFNGLGENVERTEXARRAYSPROC) X(glBindVertexArray, PFNGLBINDVERTEXARRAYPROC)      \
     X(glEnableVertexAttribArray, PFNGLENABLEVERTEXATTRIBARRAYPROC)                                     \
+    X(glDisableVertexAttribArray, PFNGLDISABLEVERTEXATTRIBARRAYPROC)                                   \
+    X(glDeleteVertexArrays, PFNGLDELETEVERTEXARRAYSPROC)                                               \
     X(glVertexAttribPointer, PFNGLVERTEXATTRIBPOINTERPROC)                                             \
     X(glGenTextures, PFNGLGENTEXTURESPROC) X(glBindTexture, PFNGLBINDTEXTUREPROC)                      \
     X(glDeleteTextures, PFNGLDELETETEXTURESPROC) X(glTexImage2D, PFNGLTEXIMAGE2DPROC)                  \
@@ -405,6 +407,53 @@ static result scene_instanced_basevertex(void) {
     return say(PASS, "");
 }
 
+// An integer vertex input fed from a float source: first with the attribute array
+// disabled (GL's float current value, as Iris leaves the block entity id for some
+// draws), then from a glVertexAttribPointer float array. GL leaves the values
+// undefined, but the draw must happen: Metal (MoltenVK) refuses the pipeline unless
+// Zink reads the attribute with an integer format (patches/mesa/0008).
+static result scene_int_attrib_float_source(void) {
+    NEED_CORE33();
+    const float left[12] = {-1, -1, 0, -1, -1, 1, 0, -1, 0, 1, -1, 1};
+    const float right[12] = {0, -1, 1, -1, 0, 1, 1, -1, 1, 1, 0, 1};
+    const float ids[24] = {1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4};
+    GLuint p = program("#version 330 core\nlayout(location = 0) in vec2 pos;\nlayout(location = 1) in ivec4 id;\n"
+                       "flat out int v; void main() { v = id.x + id.w; gl_Position = vec4(pos, 0.0, 1.0); }\n",
+                       NULL,
+                       "#version 330 core\nflat in int v; out vec4 o;\n"
+                       "void main() { o = vec4(0.0, 1.0, 0.0, 1.0); if (v == 0x7fffffff) o.r = 1.0; }\n");
+    if (!p) return FAIL;
+    GLuint b[3], v;
+    glGenVertexArrays(1, &v);
+    glBindVertexArray(v);
+    glGenBuffers(3, b);
+    bind_rgba8_target();
+    glUseProgram(p);
+    glBindBuffer(GL_ARRAY_BUFFER, b[0]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof left, left, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, NULL);
+    glDisableVertexAttribArray(1);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    glBindBuffer(GL_ARRAY_BUFFER, b[1]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof right, right, GL_STATIC_DRAW);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, NULL);
+    glBindBuffer(GL_ARRAY_BUFFER, b[2]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof ids, ids, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 0, NULL);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+    dump_ppm();
+    glBindVertexArray(vao);
+    glDeleteBuffers(3, b);
+    glDeleteVertexArrays(1, &v);
+    glDeleteProgram(p);
+    glGetError(); // GL calls the mismatch undefined; only the pixels count
+    const bool l = pixel_is(W / 4, H / 2, 0, 255, 0, 255, 2), r = pixel_is(3 * W / 4, H / 2, 0, 255, 0, 255, 2);
+    if (!l || !r) return say(FAIL, l ? "float array draw missing" : r ? "current-value draw missing" : "both draws missing");
+    return say(PASS, "");
+}
+
 static result scene_geometry_shader(void) {
     NEED(32);
     if (ver < 33) return say(SKIP, "scene written in GLSL 3.30");
@@ -658,6 +707,7 @@ static const scene scenes[] = {
     {"get_tex_image", scene_get_tex_image},
     {"gl_clamp", scene_gl_clamp},
     {"instanced_basevertex", scene_instanced_basevertex},
+    {"int_attrib_float_source", scene_int_attrib_float_source},
     {"geometry_shader", scene_geometry_shader},
     {"compute_ssbo", scene_compute_ssbo},
     {"image_load_store", scene_image_load_store},

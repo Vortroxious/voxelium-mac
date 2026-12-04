@@ -12,7 +12,8 @@ one of those lines to the next (or to "Stopping!"). For each part it prints:
     none): FPS over the windows that lie wholly inside the part, so the compile
     hitch at the switch is left out, and the slowest frame including it;
   - the peak memory footprint, from the presenter lines or the watch-game.sh CSV;
-  - every ERROR line, and WARN lines about shaders or programs.
+  - every ERROR line, WARN lines about shaders or programs, and MoltenVK and Mesa
+    errors from stderr (repeats counted).
 No game code runs; the log is only read.
 """
 import csv
@@ -30,7 +31,7 @@ INTERESTING_WARN = re.compile(r'shader|program|compil|glsl|pipeline|iris', re.I)
 def read_log(path):
     """(events, stats): events are (epoch s, level, message); stats are dicts."""
     events, stats = [], []
-    stamp, level, in_event, in_throwable = None, None, False, False
+    stamp, level, in_event, in_throwable, mvk_detail = None, None, False, False, False
     day = None
     with open(path, errors='replace') as f:
         for line in f:
@@ -51,6 +52,8 @@ def read_log(path):
                 in_event = in_throwable = False
                 continue
             m = STATS.search(line)
+            if m:
+                mvk_detail = False
             if m and day is not None:
                 h, mi, s = int(m.group(1)), int(m.group(2)), int(m.group(3))
                 end = (day + dt.timedelta(hours=h, minutes=mi, seconds=s)).timestamp()
@@ -58,8 +61,16 @@ def read_log(path):
                     end += 86400
                 stats.append(dict(end=end, frames=int(m.group(4)), seconds=float(m.group(5)), fps=float(m.group(6)),
                                   slowest=float(m.group(8)), footprint=float(m.group(9))))
+            elif line.startswith('[mvk-error]'):
+                mvk_detail = True
+                events.append((stamp or 0, 'STDERR-ERROR', line.strip()))
+            elif mvk_detail and line.strip():
+                # MoltenVK puts the reason on the next line.
+                mvk_detail = False
+                events.append((stamp or 0, 'STDERR-ERROR', '  ' + line.strip()))
             elif line.startswith('[VXGL]') or line.startswith('MESA:') or line.startswith('WARNING: Some incorrect'):
-                events.append((stamp or 0, 'STDERR', line.strip()))
+                level_ = 'STDERR-ERROR' if 'error' in line.lower() else 'STDERR'
+                events.append((stamp or 0, level_, line.strip()))
     return events, stats
 
 
@@ -116,8 +127,13 @@ def main():
         fps = f'{frames / seconds:.1f} fps over {seconds:.0f} s' if seconds else 'no clean 10 s window'
         slowest = max((s['slowest'] for s in inside), default=None)
         peak = max([s['footprint'] for s in inside] + [m for t, m in memory if p['start'] <= t <= p['end']], default=None)
-        problems = [(lvl, t) for s, lvl, t in events if p['start'] <= s <= p['end'] and
-                    (lvl in ('ERROR', 'FATAL', 'THROWABLE') or (lvl == 'WARN' and INTERESTING_WARN.search(t)))]
+        found = [(lvl, t) for s, lvl, t in events if p['start'] <= s <= p['end'] and
+                 (lvl in ('ERROR', 'FATAL', 'THROWABLE', 'STDERR-ERROR') or (lvl == 'WARN' and INTERESTING_WARN.search(t)))]
+        # The same line many times (a pipeline per draw) is shown once, with a count.
+        counts = {}
+        for item in found:
+            counts[item] = counts.get(item, 0) + 1
+        problems = [(lvl if n == 1 else f'{lvl} x{n}', t) for (lvl, t), n in counts.items()]
         when = dt.datetime.fromtimestamp(p['start']).strftime('%H:%M:%S')
         print(f"\n== {p['pack']}  (from {when}, {p['end'] - p['start']:.0f} s)")
         if stats or memory:

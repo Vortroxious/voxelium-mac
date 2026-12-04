@@ -24,7 +24,7 @@ How these are measured (M4, from 2026-12-04): packs installed with `vxl pack-add
 | Complementary Reimagined | r5.10.1 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | Static scan: 3 compute programs (`#version 430`, optional coloured lighting), no geometry |
 | BSL | 10.1.8 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | 3 compute programs (`#version 430`), no geometry |
 | Sildur's Vibrant (Extreme) | 2.02 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | No compute, no geometry (`#version 120`) |
-| MakeUp Ultra Fast | 9.6b | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | No compute, no geometry (`#version 120`) |
+| MakeUp Ultra Fast | 9.6b | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | C (1.21.11): **blank world** before patch 0008, only the clouds drawn (user, 2026-12-04); fix built, to be replayed. A, B pending | C: 54.9 (before fix, little drawn) | C: 2582 MB | 2026-12-04 | No compute, no geometry (`#version 120`). On C, 37 pipelines refused by Metal: `Vertex attribute blockEntityId(4) of type int4 cannot be read using MTLAttributeFormatFloat` (KNOWN_ISSUES) |
 | Mellow (compute, stretch) | 3.5 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | 10 compute programs; ran on Zink-KK on Voxelium iOS |
 | Noble (compute, stretch) | 1.9.9 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | 8 compute programs; `iris.features.required = SSBO COMPUTE_SHADERS`, so Iris should refuse it on A |
 | Photon (compute, stretch) | v1.4 | 1.21.11 / 26.3 | Fabric + Sodium + Iris | A/B/C | Pending | | | | 10 compute programs. Expected Fail on every backend: an older Photon needed 36 KB of threadgroup memory, Apple GPUs have 32 KB (first-hand, Voxelium); v1.4 not yet tried |
@@ -54,6 +54,7 @@ Apple M4, macOS 27.0, 2026-12-03. B = Mesa `d6cc2dc2e495` + patches/mesa, on Kos
 | get_tex_image | PASS | PASS | PASS | |  |
 | gl_clamp | PASS (legacy 2.1 context) | PASS (compat) | PASS (compat) | |  |
 | instanced_basevertex | PASS | PASS | PASS | |  |
+| int_attrib_float_source | PASS | PASS | PASS (FAIL before patch 0008: Metal refuses the pipeline) | |  |
 | geometry_shader | PASS | PASS | **FAIL**: MoltenVK has no geometry shaders (`geometryShader=0`) | |  |
 | compute_ssbo | SKIP (needs 4.3) | PASS | PASS | |  |
 | image_load_store | SKIP (needs 4.3) | PASS | PASS | |  |
