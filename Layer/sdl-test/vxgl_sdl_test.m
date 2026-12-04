@@ -236,7 +236,7 @@ int main(int argc, char** argv)
            uncapped, width1, height1, t1, t1 * 1000.0 / uncapped);
     fflush(stdout);
 
-    // Hold a still frame (green triangle on magenta) for a screenshot.
+    // Hold a still frame (green triangle on orange, so a red/blue swap shows) for a screenshot.
     SDL_GL_SetSwapInterval(1);
     const char* shot = getenv("VXGL_TEST_SCREENSHOT");
     const Uint64 holdEnd = SDL_GetTicksNS() + (Uint64) (hold * 1e9);
@@ -255,7 +255,7 @@ int main(int argc, char** argv)
             printf("screenshot: %s (exit %d)\n", shot, system(cmd));
             shotTaken = 1;
         }
-        glClearColor(1.0f, 0.0f, 1.0f, 1.0f);
+        glClearColor(1.0f, 0.5f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         SDL_GL_SwapWindow(window);

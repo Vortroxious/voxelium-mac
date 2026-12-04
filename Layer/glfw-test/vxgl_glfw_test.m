@@ -224,7 +224,7 @@ int main(int argc, char** argv)
            uncapped, width1, height1, t1, t1 * 1000.0 / uncapped);
     fflush(stdout);
 
-    // Hold a still frame (green triangle on magenta) for a screenshot.
+    // Hold a still frame (green triangle on orange, so a red/blue swap shows) for a screenshot.
     glfwSwapInterval(1);
     // VXGL_TEST_SCREENSHOT=path: capture the window (screencapture -l) after a second.
     const char* shot = getenv("VXGL_TEST_SCREENSHOT");
@@ -241,7 +241,7 @@ int main(int argc, char** argv)
             shotTaken = 1;
         }
 
-        glClearColor(1.0f, 0.0f, 1.0f, 1.0f);
+        glClearColor(1.0f, 0.5f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glfwSwapBuffers(window);

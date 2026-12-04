@@ -52,4 +52,13 @@ if [ -f "$MVK" ]; then
     MESA_SHADER_CACHE_DIR="$WS/.cache/mesa-shader-cache/sdl-test-mvk" \
     VXGL_TEST_SCREENSHOT="$BUILD/screenshots/sdl-vxgl-mvk.png"
 fi
+# With --hold each run leaves a screenshot of an orange frame: check its colours
+# (a red/blue swap in the presenter would show here and nowhere else).
+if [ ${#HOLD[@]} -gt 0 ]; then
+  shots=()
+  for s in "$BUILD"/screenshots/sdl-stock.png "$BUILD"/screenshots/sdl-vxgl.png "$BUILD"/screenshots/sdl-vxgl-mvk.png; do
+    [ "$s" -nt "$BIN" ] && shots+=("$s")
+  done
+  python3 -I "$WS/scripts/check-screenshot.py" "${shots[@]}" || failed=1
+fi
 exit $failed

@@ -1,0 +1,266 @@
+VXGL mailbox presenter: with vsync off (swap interval 0) the game thread
+hands its newest frame to a one-slot mailbox and a serial present queue
+waits for drawables, so the game is no longer held to the display's rate.
+
+--- a/src/video/cocoa/SDL_cocoavxgl.m
++++ b/src/video/cocoa/SDL_cocoavxgl.m
+@@ -50,6 +50,7 @@
+ 
+ #include <SDL3/SDL_egl.h>
+ 
++#include <pthread.h>
+ #import <Metal/Metal.h>
+ #import <QuartzCore/CAMetalLayer.h>
+ 
+@@ -194,6 +195,16 @@
+     "fragment float4 fx(V in [[stage_in]], texture2d<float> t [[texture(0)]]) {\n"
+     "  constexpr sampler s(filter::nearest); return float4(t.sample(s, in.uv).rgb, 1.0); }\n";
+ 
++#define VXGL_SLOTS 4
++
++// With vsync on (swap interval > 0) each frame is drawn on the game's thread,
++// which then waits for the next drawable, so the game runs at the display's
++// rate. With vsync off the game only drops its frame in a one-slot mailbox and
++// goes on; a serial queue draws the newest frame whenever a drawable is free
++// (Vulkan's MAILBOX). Waiting in nextDrawable cost 9-14 ms a frame at 120 Hz
++// even with displaySyncEnabled off, because the window server hands drawables
++// back once a refresh.
++
+ // One per window: its pbuffer, its Metal view and the read-back state.
+ @interface SDL3VXGLWindow : NSObject
+ {
+@@ -211,29 +222,53 @@
+     id<MTLDevice> device;
+     id<MTLCommandQueue> queue;
+     id<MTLRenderPipelineState> pipeline;
+-    id<MTLBuffer> buffers[3];
+-    id<MTLTexture> textures[3];
+-    dispatch_semaphore_t inFlight;
++    id<MTLBuffer> buffers[VXGL_SLOTS];
++    id<MTLTexture> textures[VXGL_SLOTS];
++    // A slot is busy while it is being filled, waits in the mailbox or is read
++    // by Metal; `lock` guards busy, latest and pending.
++    pthread_mutex_t lock;
++    pthread_cond_t freed;
++    int busy[VXGL_SLOTS];
++    int latest;  // mailbox slot, or -1
++    int pending; // a present is queued or running
++    dispatch_queue_t presentQueue;
+ }
+ @end
+ 
+ @implementation SDL3VXGLWindow
++// Waits until no slot is busy: the queued present has run and Metal has
++// finished reading every slot. A frame still in the mailbox is dropped.
+ - (void)waitForMetal
+ {
+-    if (!inFlight) {
++    if (!presentQueue) {
+         return;
+     }
+-    for (int i = 0; i < 3; i++) {
+-        dispatch_semaphore_wait(inFlight, DISPATCH_TIME_FOREVER);
++    dispatch_sync(presentQueue, ^{});
++    pthread_mutex_lock(&lock);
++    if (latest >= 0) {
++        busy[latest] = 0;
++        latest = -1;
+     }
+-    for (int i = 0; i < 3; i++) {
+-        dispatch_semaphore_signal(inFlight);
++    for (;;) {
++        int any = 0;
++        for (int i = 0; i < VXGL_SLOTS; i++) {
++            any |= busy[i];
++        }
++        if (!any) {
++            break;
++        }
++        pthread_cond_wait(&freed, &lock);
+     }
++    pthread_mutex_unlock(&lock);
+ }
+ 
+ - (void)dealloc
+ {
+     [self waitForMetal];
++    if (presentQueue) {
++        pthread_cond_destroy(&freed);
++        pthread_mutex_destroy(&lock);
++    }
+     // GL objects (pbo[], fence[]) go with their context.
+     if (surface != EGL_NO_SURFACE && vx.display != EGL_NO_DISPLAY && vx.DestroySurface) {
+         vx.DestroySurface(vx.display, surface);
+@@ -598,7 +633,7 @@
+ 
+ static void ReleaseMetalBuffers(SDL3VXGLWindow *p)
+ {
+-    for (int i = 0; i < 3; i++) {
++    for (int i = 0; i < VXGL_SLOTS; i++) {
+         p->textures[i] = nil;
+         p->buffers[i] = nil;
+     }
+@@ -634,7 +669,10 @@
+                             error ? [[error description] UTF8String] : "no library");
+     }
+ 
+-    p->inFlight = dispatch_semaphore_create(3);
++    pthread_mutex_init(&p->lock, NULL);
++    pthread_cond_init(&p->freed, NULL);
++    p->latest = -1;
++    p->presentQueue = dispatch_queue_create("org.voxelium.vxgl.present", DISPATCH_QUEUE_SERIAL);
+     p->layer.device = p->device;
+     p->layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+     p->layer.framebufferOnly = YES;
+@@ -682,9 +720,7 @@
+     p->pboContext = current;
+ 
+     // Wait out frames Metal still draws from the old buffers.
+-    for (int i = 0; i < 3; i++) {
+-        dispatch_semaphore_wait(p->inFlight, DISPATCH_TIME_FOREVER);
+-    }
++    [p waitForMetal];
+     ReleaseMetalBuffers(p);
+     MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
+                                                                                   width:width
+@@ -692,48 +728,114 @@
+                                                                               mipmapped:NO];
+     td.usage = MTLTextureUsageShaderRead;
+     td.storageMode = MTLStorageModeShared;
+-    for (int i = 0; i < 3; i++) {
++    for (int i = 0; i < VXGL_SLOTS; i++) {
+         p->buffers[i] = [p->device newBufferWithLength:size options:MTLResourceStorageModeShared];
+         p->textures[i] = [p->buffers[i] newTextureWithDescriptor:td offset:0 bytesPerRow:(NSUInteger)p->stride];
+     }
+-    for (int i = 0; i < 3; i++) {
+-        dispatch_semaphore_signal(p->inFlight);
+-    }
+-
+     p->frame = 0;
+     fprintf(stderr, "[VXGL] SDL: presenting %dx%d (row stride %d bytes)\n", width, height, p->stride);
++}
++
++static void FreeSlot(SDL3VXGLWindow *p, int slot)
++{
++    pthread_mutex_lock(&p->lock);
++    p->busy[slot] = 0;
++    pthread_cond_broadcast(&p->freed);
++    pthread_mutex_unlock(&p->lock);
++}
++
++// Draws a filled slot into the next drawable; the slot is freed when Metal is
++// done reading it. Blocks in nextDrawable until the window server has one.
++static void Draw(SDL3VXGLWindow *p, int slot)
++{
++    @autoreleasepool {
++        id<CAMetalDrawable> drawable = [p->layer nextDrawable];
++        if (!drawable) {
++            FreeSlot(p, slot);
++            return;
++        }
++
++        MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
++        rp.colorAttachments[0].texture = drawable.texture;
++        rp.colorAttachments[0].loadAction = MTLLoadActionDontCare;
++        rp.colorAttachments[0].storeAction = MTLStoreActionStore;
++
++        id<MTLCommandBuffer> cb = [p->queue commandBuffer];
++        id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:rp];
++        [enc setRenderPipelineState:p->pipeline];
++        [enc setFragmentTexture:p->textures[slot] atIndex:0];
++        [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
++        [enc endEncoding];
++        [cb presentDrawable:drawable];
++        [cb addCompletedHandler:^(id<MTLCommandBuffer> b) {
++          FreeSlot(p, slot);
++        }];
++        [cb commit];
++    }
+ }
+ 
++// Runs on the present queue: draws whatever is newest in the mailbox, again
++// while a newer frame arrived during the draw.
++static void DrainMailbox(SDL3VXGLWindow *p)
++{
++    for (;;) {
++        pthread_mutex_lock(&p->lock);
++        const int slot = p->latest;
++        p->latest = -1;
++        if (slot < 0) {
++            p->pending = 0;
++        }
++        pthread_mutex_unlock(&p->lock);
++        if (slot < 0) {
++            return;
++        }
++        Draw(p, slot);
++    }
++}
++
+ // Shows a mapped read-back (bottom-up BGRA rows, p->stride apart).
+ static void Show(SDL3VXGLWindow *p, const void *pixels)
+ {
+-    dispatch_semaphore_wait(p->inFlight, DISPATCH_TIME_FOREVER);
+-    const NSUInteger slot = (NSUInteger)(p->frame % 3);
++    // A free slot; with 4 slots one is always free unless Metal lags far behind.
++    pthread_mutex_lock(&p->lock);
++    int slot = -1;
++    while (slot < 0) {
++        for (int i = 0; i < VXGL_SLOTS && slot < 0; i++) {
++            if (!p->busy[i]) {
++                slot = i;
++            }
++        }
++        if (slot < 0) {
++            pthread_cond_wait(&p->freed, &p->lock);
++        }
++    }
++    p->busy[slot] = 1;
++    pthread_mutex_unlock(&p->lock);
++
+     SDL_memcpy([p->buffers[slot] contents], pixels, (size_t)p->stride * p->height);
+ 
+-    id<CAMetalDrawable> drawable = [p->layer nextDrawable];
+-    if (!drawable) {
+-        dispatch_semaphore_signal(p->inFlight);
++    if (vx.swap_interval != 0) {
++        // Vsync: let a mailbox present finish first, then draw here and wait.
++        dispatch_sync(p->presentQueue, ^{});
++        Draw(p, slot);
+         return;
+     }
+ 
+-    MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+-    rp.colorAttachments[0].texture = drawable.texture;
+-    rp.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+-    rp.colorAttachments[0].storeAction = MTLStoreActionStore;
++    pthread_mutex_lock(&p->lock);
++    if (p->latest >= 0) {
++        p->busy[p->latest] = 0; // never shown: replaced by this frame
++    }
++    p->latest = slot;
++    const int start = !p->pending;
++    p->pending = 1;
++    pthread_cond_broadcast(&p->freed);
++    pthread_mutex_unlock(&p->lock);
+ 
+-    id<MTLCommandBuffer> cb = [p->queue commandBuffer];
+-    id<MTLRenderCommandEncoder> enc = [cb renderCommandEncoderWithDescriptor:rp];
+-    [enc setRenderPipelineState:p->pipeline];
+-    [enc setFragmentTexture:p->textures[slot] atIndex:0];
+-    [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+-    [enc endEncoding];
+-    [cb presentDrawable:drawable];
+-    dispatch_semaphore_t sem = p->inFlight;
+-    [cb addCompletedHandler:^(id<MTLCommandBuffer> b) {
+-      dispatch_semaphore_signal(sem);
+-    }];
+-    [cb commit];
++    if (start) {
++        dispatch_async(p->presentQueue, ^{
++          DrainMailbox(p);
++        });
++    }
+ }
+ 
+ // Queues this frame's read-back, then waits for the previous one and shows it.

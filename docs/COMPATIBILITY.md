@@ -71,10 +71,10 @@ Apple M4, macOS 27.0, 2026-12-03. Logs are in `build/logs/glfw/`, `build/logs/sd
 | Test | A (stock GLFW / Apple GL) | B (patched GLFW, Zink-KK, Metal presenter) | Notes |
 |---|---|---|---|
 | `scripts/test-glfw.sh`: GL 3.2 core forward-compatible window, triangle, resize 854×480 → 1280×720 points, pixel checks | ok, 0 GL errors | ok, 0 GL errors; GL 4.6 core; the pbuffer follows the resize (1708×960 → 2560×1440 pixels) | Screenshot: `build/screenshots/glfw-vxgl.png` |
-| Uncapped frame time at 2560×1440 (clear + triangle) | 1.2–2.7 ms | 16.1–16.4 ms | B is at about 16 ms at 1280×720 too (SDL row), so this is a wait, not the copy (KNOWN_ISSUES) |
+| Uncapped frame time at 2560×1440 (clear + triangle) | 0.9–1.2 ms | 1.2 ms (2026-12-04, M5; 16.1–16.4 ms before) | The 16 ms was two waits: `nextDrawable` on the game thread and Mesa's CPU read-back for BGRA (KNOWN_ISSUES) |
 | `scripts/test-lwjgl.sh`: 1.21.11's LWJGL 3.3.3 on Temurin 21, `GL.createCapabilities()` | ok, Apple M4 | ok: GL 4.6 core, `OpenGL43` and `OpenGL46` true, 0 GL errors | No game code, no account |
 | `scripts/test-sdl.sh`: SDL3 the way 26.3's `GlBackend` does it (`SDL_GL_LoadLibrary(<GL path>)`, `glGetError` address check, GL 3.3 core forward-compatible window), triangle, resize 854×480 → 1280×720, pixel checks | ok (SDL 3.4.22, NSGL), same `glGetError` | ok, same `glGetError`; GL 4.6 core; the pbuffer follows the resize | Screenshot: `build/screenshots/sdl-vxgl.png`. The window has no high pixel density flag (as in 26.3), so pixels = points |
-| Uncapped frame time at 1280×720 (SDL test) | 0.9 ms | 16.2–16.4 ms | |
+| Uncapped frame time at 1280×720 (SDL test) | 0.7–1.0 ms | 0.85 ms (M5; 16.2–16.4 ms before) | |
 | `scripts/test-lwjgl.sh`, SDL part: 26.3's LWJGL 3.4.3 with SDL3 on Temurin 25, as `GlBackend` | ok (Mojang's SDL 3.4.14 natives) | ok: same `glGetError`, GL 4.6 core, `OpenGL43` and `OpenGL46` true, resize followed, 0 GL errors | No game code, no account |
 
 ### Backend C in the window tests (M3)
@@ -83,8 +83,8 @@ Apple M4, macOS 27.0, 2026-12-03, MoltenVK 1.4.2. Each test script has a `*-mvk`
 
 | Test | C (Zink on MoltenVK, same presenter) | Notes |
 |---|---|---|
-| `scripts/test-glfw.sh` (`vxgl-mvk`) | ok, 0 GL errors, GL 4.6 core on `zink Vulkan 1.4(Apple M4 (MOLTENVK))`; uncapped 16.5 ms at 2560×1440 | Before patch 0007 every window depth buffer failed (`GL_OUT_OF_MEMORY`, "Resizing framebuffer"): see ENGINEERING_LOG, M3 |
-| `scripts/test-sdl.sh` (`vxgl-mvk`) | ok, 0 GL errors, same `glGetError`; uncapped 16.4 ms at 1280×720 | Same 16 ms floor as B |
+| `scripts/test-glfw.sh` (`vxgl-mvk`) | ok, 0 GL errors, GL 4.6 core on `zink Vulkan 1.4(Apple M4 (MOLTENVK))`; uncapped 1.05 ms at 2560×1440 since M5 (16.5 ms before) | Before patch 0007 every window depth buffer failed (`GL_OUT_OF_MEMORY`, "Resizing framebuffer"): see ENGINEERING_LOG, M3 |
+| `scripts/test-sdl.sh` (`vxgl-mvk`) | ok, 0 GL errors, same `glGetError`; uncapped 0.7 ms at 1280×720 since M5 (16.4 ms before) | |
 | `scripts/test-lwjgl.sh` (`vxgl-mvk`, `sdl-vxgl-mvk`) | ok: LWJGL 3.3.3 + GLFW on Temurin 21, and LWJGL 3.4.3 + SDL3 on Temurin 25; GL 4.6 core, 0 GL errors | No game code, no account |
 
 ## Mod loaders on the Mac (M3)

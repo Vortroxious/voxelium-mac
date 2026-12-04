@@ -1,0 +1,55 @@
+VXGL: read the frame back as RGBA. For GL_BGRA, Mesa on KosmicKrisp left
+its GPU pixel-pack path for a CPU map of the renderbuffer that waits for
+the GPU (about 5 ms a frame at 2560x1440); GL_RGBA stays on the GPU.
+
+--- a/src/video/cocoa/SDL_cocoavxgl.m
++++ b/src/video/cocoa/SDL_cocoavxgl.m
+@@ -128,7 +128,7 @@
+ #define VX_GL_PACK_SKIP_ROWS             0x0D03
+ #define VX_GL_PACK_SKIP_PIXELS           0x0D04
+ #define VX_GL_PACK_ALIGNMENT             0x0D05
+-#define VX_GL_BGRA                       0x80E1
++#define VX_GL_RGBA                       0x1908
+ #define VX_GL_STREAM_READ                0x88E1
+ #define VX_GL_PIXEL_PACK_BUFFER          0x88EB
+ #define VX_GL_PIXEL_PACK_BUFFER_BINDING  0x88ED
+@@ -705,7 +705,7 @@
+     const int width = p->surfaceWidth, height = p->surfaceHeight;
+     p->width = width;
+     p->height = height;
+-    const NSUInteger align = [p->device minimumLinearTextureAlignmentForPixelFormat:MTLPixelFormatBGRA8Unorm];
++    const NSUInteger align = [p->device minimumLinearTextureAlignmentForPixelFormat:MTLPixelFormatRGBA8Unorm];
+     p->stride = (int)(((NSUInteger)width * 4 + align - 1) / align * align);
+     const size_t size = (size_t)p->stride * height;
+ 
+@@ -722,7 +722,7 @@
+     // Wait out frames Metal still draws from the old buffers.
+     [p waitForMetal];
+     ReleaseMetalBuffers(p);
+-    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatBGRA8Unorm
++    MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+                                                                                   width:width
+                                                                                  height:height
+                                                                               mipmapped:NO];
+@@ -793,7 +793,7 @@
+     }
+ }
+ 
+-// Shows a mapped read-back (bottom-up BGRA rows, p->stride apart).
++// Shows a mapped read-back (bottom-up RGBA rows, p->stride apart).
+ static void Show(SDL3VXGLWindow *p, const void *pixels)
+ {
+     // A free slot; with 4 slots one is always free unless Metal lags far behind.
+@@ -856,7 +856,11 @@
+     vx.pixelStorei(VX_GL_PACK_ROW_LENGTH, p->stride / 4);
+     vx.pixelStorei(VX_GL_PACK_SKIP_ROWS, 0);
+     vx.pixelStorei(VX_GL_PACK_SKIP_PIXELS, 0);
+-    vx.readPixels(0, 0, p->width, p->height, VX_GL_BGRA, VX_GL_UNSIGNED_BYTE, NULL);
++    // RGBA, not BGRA: Mesa copies RGBA into the pixel-pack buffer on the GPU,
++    // but for BGRA on KosmicKrisp it took its CPU path (map the renderbuffer,
++    // wait for the GPU, copy), about 5 ms a frame at 2560x1440. Metal reads
++    // the bytes through an RGBA8 texture, so the colours come out the same.
++    vx.readPixels(0, 0, p->width, p->height, VX_GL_RGBA, VX_GL_UNSIGNED_BYTE, NULL);
+     p->fence[cur] = vx.fenceSync(VX_GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+     vx.flush();
+ 
