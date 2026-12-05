@@ -1,4 +1,5 @@
 // From Voxelium for iOS (zalithios 218ba52, App/Voxelium/ContentLibraryView.swift), GPL-3.0; adapted for macOS.
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import LauncherCore
@@ -79,12 +80,18 @@ struct ContentPane: View {
                 }
                 ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                     row(item).vxRow().vxAppear(index: i, key: "\(version.id)/\(kind.rawValue)")
+                        .contextMenu {
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: {
+                                Label("Show in Finder", systemImage: "folder")
+                            }
+                            Button(role: .destructive) { pendingDelete = item } label: { Label("Remove…", systemImage: "trash") }
+                        }
                 }
                     .onDelete { offsets in pendingDelete = offsets.first.map { items[$0] } }
             } header: {
                 Text("\(kind.title) · \(items.filter(\.isEnabled).count) of \(items.count) on")
             } footer: {
-                Text(footer + (items.isEmpty ? "" : " Swipe left to remove one."))
+                Text(footer + (items.isEmpty ? "" : " Right-click one to remove it or show it in Finder."))
             }
         }
         .vxList()

@@ -37,6 +37,14 @@ struct VoxeliumApp: App {
                         .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
                 }
             }
+            CommandGroup(after: .toolbar) {
+                // The iOS app's pull to refresh, as a command.
+                Button("Refresh") {
+                    model.refreshInstalled()
+                    Task { await model.loadManifest() }
+                }
+                .keyboardShortcut("r", modifiers: .command)
+            }
             CommandMenu("Game") {
                 Button("Stop Minecraft") { minecraft.stop() }
                     .keyboardShortcut(".", modifiers: .command)

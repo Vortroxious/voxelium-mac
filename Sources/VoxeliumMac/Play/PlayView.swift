@@ -59,7 +59,6 @@ struct PlayView: View {
                 }
             }
             .vxPage()
-            .refreshable { model.refreshInstalled() }
             .navigationDestination(for: InstalledVersion.self) { VersionView(version: $0) }
         }
         .launchFlowDialogs(flow)
@@ -82,7 +81,7 @@ struct PlayView: View {
         return Button { vxWithAnimation(VX.Motion.page) { tab = .accounts } } label: {
             HStack(spacing: 8) {
                 Image(systemName: "person.fill").font(.subheadline).foregroundStyle(VX.onSecondaryContainer)
-                    .frame(width: 30, height: 30).background(VX.secondaryContainer, in: RoundedRectangle(cornerRadius: 8))
+                    .frame(width: 30, height: 30).background(VX.secondaryContainer, in: RoundedRectangle(cornerRadius: VX.Radius.extraSmall + 2))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(microsoft?.username ?? "Sign in").font(.footnote.weight(.bold)).lineLimit(1)
                     Text(microsoft == nil ? "Needed to play" : "Microsoft").font(.caption2).foregroundStyle(VX.onSurfaceVariant)

@@ -90,7 +90,7 @@ struct CurseForgeKeyView: View {
                 SecureField("Paste your API key", text: $entered)
                     .autocorrectionDisabled()
                 if let error {
-                    Text(error).font(.callout).foregroundStyle(.red)
+                    Text(error).font(.callout).foregroundStyle(VX.error)
                 }
                 if checking {
                     HStack(spacing: 8) { ProgressView(); Text("Checking the key…") }
@@ -200,7 +200,7 @@ struct CurseForgeSearchView: View {
         .animation(VX.Motion.content, value: mods.isEmpty)
         .searchable(text: $query, prompt: "Search CurseForge")
         .onSubmit(of: .search) { Task { await search(reset: true) } }
-        .onChange(of: sort) { _ in Task { await search(reset: true) } }
+        .onChange(of: sort) { _, _ in Task { await search(reset: true) } }
         .task {
             refreshInstalled()
             await search(reset: true)
@@ -287,7 +287,7 @@ struct CurseForgeProjectView: View {
                 }
                 if installed.contains(mod.id) {
                     Label("Installed. Installing again replaces it with the file below.", systemImage: "checkmark.circle")
-                        .font(.caption).foregroundStyle(.green)
+                        .font(.caption).foregroundStyle(VX.primary)
                 }
             }
             Section("File for \(version.base)") {
@@ -295,7 +295,7 @@ struct CurseForgeProjectView: View {
                     HStack { ProgressView(); Text("Loading files…") }
                 } else if files.isEmpty {
                     Text("No file of \(mod.name) for Minecraft \(version.base)\(kind == .mods ? gameLoader.map { " with \($0.capitalized)" } ?? "" : "").")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VX.onSurfaceVariant)
                 } else {
                     Picker("File", selection: $chosenID) {
                         ForEach(files.prefix(30)) { f in
@@ -313,13 +313,13 @@ struct CurseForgeProjectView: View {
                     }
                     if !plan.alreadyInstalled.isEmpty {
                         Text("\(plan.alreadyInstalled.count) required mod\(plan.alreadyInstalled.count == 1 ? " is" : "s are") already installed.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(VX.onSurfaceVariant)
                     }
                     ForEach(plan.unavailable, id: \.self) {
-                        Label("Required \($0) has no compatible file.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label("Required \($0) has no compatible file.", systemImage: "exclamationmark.triangle").foregroundStyle(VX.tertiary)
                     }
                     ForEach(plan.conflicts, id: \.self) {
-                        Label("Conflicts with installed \($0).", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label("Conflicts with installed \($0).", systemImage: "exclamationmark.triangle").foregroundStyle(VX.tertiary)
                     }
                 }
                 if !plan.blocked.isEmpty {
@@ -371,7 +371,7 @@ struct CurseForgeProjectView: View {
             started = true
             await loadFiles()
         }
-        .onChange(of: chosenID) { _ in Task { await makePlan() } }
+        .onChange(of: chosenID) { _, _ in Task { await makePlan() } }
     }
 
     private func loadFiles() async {

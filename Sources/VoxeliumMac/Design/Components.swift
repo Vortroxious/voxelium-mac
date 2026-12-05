@@ -193,7 +193,7 @@ struct Banner<Actions: View>: View {
     var message: String?
     @ViewBuilder var actions: () -> Actions
 
-    init(_ kind: Kind, _ title: String, message: String? = nil, @ViewBuilder actions: @escaping () -> Actions = { EmptyView() }) {
+    init(_ kind: Kind, _ title: String, message: String? = nil, @ViewBuilder actions: @escaping () -> Actions) {
         self.kind = kind
         self.title = title
         self.message = message
@@ -235,6 +235,13 @@ struct Banner<Actions: View>: View {
         case .warning: VX.onTertiaryContainer
         case .error, .info, .progress: VX.onSurface
         }
+    }
+}
+
+extension Banner where Actions == EmptyView {
+    /// A banner without buttons.
+    init(_ kind: Kind, _ title: String, message: String? = nil) {
+        self.init(kind, title, message: message) { EmptyView() }
     }
 }
 

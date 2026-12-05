@@ -282,3 +282,9 @@ The Mac app moved almost nothing: the skeleton shimmer was its only animation (V
   - *Steps inside cards and sheets.* The Microsoft sign-in card's steps (button → working → code → failed), the modpack install section (working → installed or failed) and the loader build row fade and blur into each other (`blurReplace`), so they change size smoothly. Failures shake once.
     - In the modpack install section, the counts roll, and "Installed" ticks with a bounce. Its text now says the pack is under Installed on the Play page (the Mac has no Versions page).
   - *Other one-off effects.* The install sheet's loader tiles get hover, and the Install button's title cross-fades as the loader changes. The game-ended sheet's warning icon bounces once and the log tail fades in. Play's empty state has a cube that bounces once. Nothing loops.
+- **Step 5 (Mac cleanups found while surveying):**
+  - *Refresh.* Pull to refresh (`.refreshable`, which does nothing with a Mac mouse) is now View → Refresh (⌘R): the installed versions and Mojang's version list.
+  - *Mods and packs.* The footer said "Swipe left to remove one"; rows now have a right-click menu (Show in Finder, Remove…), and the footer says so. Worlds already had one.
+  - *iOS-only and deprecated code.* Dropped `presentationDetents`, `presentationDragIndicator` and `submitLabel`. The one-parameter `onChange` (deprecated in macOS 14) is gone from the browse views.
+  - *Colours and corners.* The browse and project views use Voxelium's colours instead of the system's green, red, orange and secondary. Corner radii come from `VX.Radius` instead of a literal 8.
+  - *Warnings.* `Banner` has a button-less initialiser, which removes a compiler warning that will become an error in a later Swift language mode. The shake modifier is non-generic, which avoids a Sendable warning.

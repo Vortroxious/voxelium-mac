@@ -65,7 +65,7 @@ struct ModpackBrowseView: View {
             .navigationTitle("Modpacks")
             .searchable(text: $query, prompt: "Search modpacks")
             .onSubmit(of: .search) { Task { await search(reset: true) } }
-            .onChange(of: sort) { _ in Task { await search(reset: true) } }
+            .onChange(of: sort) { _, _ in Task { await search(reset: true) } }
             .task { await search(reset: true) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
@@ -212,7 +212,7 @@ struct ModpackDetailView: View {
                 } else if let error {
                     Text(error).foregroundStyle(VX.error)
                 } else if versions.isEmpty {
-                    Text("No version of this modpack for a loader Voxelium runs.").foregroundStyle(.secondary)
+                    Text("No version of this modpack for a loader Voxelium runs.").foregroundStyle(VX.onSurfaceVariant)
                 } else {
                     Picker("Version", selection: $chosenID) {
                         ForEach(versions.prefix(40)) { v in
@@ -293,7 +293,7 @@ struct ModpackImportView: View {
                 }
                 ModpackInstallSection(title: index.name, canInstall: true) { await model.installModpackFile(file) }
             } else if let problem {
-                Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(VX.error) }
             }
         }
         .vxList()

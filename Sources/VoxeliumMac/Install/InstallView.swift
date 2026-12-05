@@ -43,7 +43,6 @@ struct InstallView: View {
                 .frame(maxWidth: 720).frame(maxWidth: .infinity)
             }
             .vxPage()
-            .refreshable { await model.loadManifest() }
             .sheet(item: $target) { entry in
                 InstallVersionSheet(entry: entry, initialLoader: .vanilla)
             }
@@ -61,7 +60,6 @@ struct InstallView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(VX.onSurfaceVariant)
             TextField("Search versions", text: $query).autocorrectionDisabled()
-                .submitLabel(.search)
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(VX.onSurfaceVariant) }
                     .accessibilityLabel("Clear search")

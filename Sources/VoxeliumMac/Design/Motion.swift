@@ -143,8 +143,9 @@ private struct Appear<K: Hashable>: ViewModifier {
 }
 
 /// Shakes once each time `trigger` changes: a failure. With motion off it flashes red instead.
-private struct Shake<T: Equatable>: ViewModifier {
-    let trigger: T
+private struct Shake: ViewModifier {
+    /// Changes once per failure (the hash of what the caller passed).
+    let trigger: Int
     @MotionEnabled private var motion
     @State private var flash = false
 
@@ -193,7 +194,7 @@ extension View {
     func vxAppear<K: Hashable>(index: Int, key: K) -> some View { modifier(Appear(index: index, key: key)) }
 
     /// One shake (or red flash) each time `trigger` changes.
-    func vxShake<T: Equatable>(trigger: T) -> some View { modifier(Shake(trigger: trigger)) }
+    func vxShake<T: Hashable>(trigger: T) -> some View { modifier(Shake(trigger: trigger.hashValue)) }
 }
 
 /// A plain button that shrinks a little while pressed (still when motion is off).

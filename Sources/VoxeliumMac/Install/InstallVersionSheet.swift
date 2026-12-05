@@ -65,8 +65,6 @@ struct InstallVersionSheet: View {
         }
         .background(VX.surfaceLow.ignoresSafeArea())
         .tint(VX.primary)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
         .task(id: loader) { await loadBuilds() }
         .onAppear { loader = initialLoader.isAvailable(minecraft: entry.id) ? initialLoader : .vanilla }
     }

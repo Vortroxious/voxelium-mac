@@ -91,7 +91,7 @@ struct ModrinthBrowseView: View {
         .navigationTitle(kind.title)
         .searchable(text: $query, prompt: "Search Modrinth")
         .onSubmit(of: .search) { Task { await search(reset: true) } }
-        .onChange(of: sort) { _ in Task { await search(reset: true) } }
+        .onChange(of: sort) { _, _ in Task { await search(reset: true) } }
         .task {
             await refreshInstalled()
             await search(reset: true)
@@ -228,7 +228,7 @@ struct ModrinthProjectView: View {
                 Text(hit.description).font(.callout)
                 if installed.contains(hit.projectId) {
                     Label("Installed. Installing again replaces it with the version below.", systemImage: "checkmark.circle")
-                        .font(.caption).foregroundStyle(.green)
+                        .font(.caption).foregroundStyle(VX.primary)
                 }
             }
             Section("Version for \(version.base)") {
@@ -236,7 +236,7 @@ struct ModrinthProjectView: View {
                     HStack { ProgressView(); Text("Loading versions…") }
                 } else if versions.isEmpty {
                     Text("No version of \(hit.title) for Minecraft \(version.base)\(gameLoader.map { " with \($0.capitalized)" } ?? "").")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VX.onSurfaceVariant)
                 } else {
                     Picker("Version", selection: $chosenID) {
                         ForEach(versions.prefix(30)) { v in
@@ -254,13 +254,13 @@ struct ModrinthProjectView: View {
                     }
                     if !plan.alreadyInstalled.isEmpty {
                         Text("\(plan.alreadyInstalled.count) required mod\(plan.alreadyInstalled.count == 1 ? " is" : "s are") already installed.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(VX.onSurfaceVariant)
                     }
                     ForEach(plan.unavailable, id: \.self) {
-                        Label("Required \($0) has no compatible version.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label("Required \($0) has no compatible version.", systemImage: "exclamationmark.triangle").foregroundStyle(VX.tertiary)
                     }
                     ForEach(plan.conflicts, id: \.self) {
-                        Label("Conflicts with installed \($0).", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Label("Conflicts with installed \($0).", systemImage: "exclamationmark.triangle").foregroundStyle(VX.tertiary)
                     }
                 }
             } else if chosen != nil {
@@ -295,7 +295,7 @@ struct ModrinthProjectView: View {
             started = true
             await loadVersions()
         }
-        .onChange(of: chosenID) { _ in Task { await makePlan() } }
+        .onChange(of: chosenID) { _, _ in Task { await makePlan() } }
     }
 
     private func loadVersions() async {

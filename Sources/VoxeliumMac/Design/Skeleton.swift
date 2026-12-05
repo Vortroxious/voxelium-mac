@@ -58,7 +58,7 @@ struct VersionRowSkeleton: View {
                 SkeletonBlock(width: 96, height: 10)
             }
             Spacer()
-            SkeletonBlock(width: 68, height: 30, cornerRadius: 8)
+            SkeletonBlock(width: 68, height: 30, cornerRadius: VX.Radius.extraSmall + 2)
         }
         .padding(.vertical, 4)
         .shimmering()
@@ -72,7 +72,7 @@ struct ModrinthHitSkeleton: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            SkeletonBlock(width: 44, height: 44, cornerRadius: 8)
+            SkeletonBlock(width: 44, height: 44, cornerRadius: VX.Radius.small)
             VStack(alignment: .leading, spacing: 6) {
                 SkeletonBlock(width: [140, 110, 170, 125][index % 4], height: 15)
                 SkeletonBlock(height: 10)
