@@ -8,6 +8,7 @@ import LauncherCore
 /// vanilla): browse or import, switch on/off, update, remove.
 struct ContentPane: View {
     @EnvironmentObject var model: LauncherModel
+    @EnvironmentObject var toasts: ToastCenter
     let version: InstalledVersion
     let kind: ContentKind
 
@@ -88,6 +89,10 @@ struct ContentPane: View {
         }
         .vxList()
         .animation(VX.Motion.content, value: message?.text)
+        // Successes become a toast; problems stay on the page until read.
+        .onChange(of: message?.text) { _, _ in
+            if let m = message, !m.isError { toasts.show(m.text); message = nil }
+        }
         .navigationDestination(isPresented: $browsing) {
             ModrinthBrowseView(version: version, kind: kind) { reload() }
         }

@@ -42,7 +42,9 @@ struct InstallVersionSheet: View {
                     }
                 }
 
-                if needsBuild { buildRow }
+                if needsBuild {
+                    buildRow.vxAnimation(VX.Motion.content, value: loading)
+                }
 
                 Text(note).font(.vxCaption).foregroundStyle(VX.onSurfaceVariant)
 
@@ -54,7 +56,7 @@ struct InstallVersionSheet: View {
                         else { await model.installLoader(l, build: b, minecraft: mc) }
                     }
                 } label: {
-                    Text(installTitle)
+                    Text(installTitle).contentTransition(.interpolate)
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!canInstall)
@@ -87,7 +89,7 @@ struct InstallVersionSheet: View {
     private func loaderTile(_ l: ModLoader) -> some View {
         let available = l.isAvailable(minecraft: entry.id)
         let selected = loader == l
-        return Button { if available { loader = l } } label: {
+        return Button { if available { vxWithAnimation(VX.Motion.hover) { loader = l } } } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(l.displayName).font(.vxHeadline).foregroundStyle(available ? VX.onSurface : VX.onSurfaceVariant)
                 Text(available ? Self.blurb(l) : "From \(l.oldestMinecraft ?? "?")")
@@ -98,6 +100,7 @@ struct InstallVersionSheet: View {
             .background(selected ? VX.primaryContainer : VX.surfaceHigh, in: RoundedRectangle(cornerRadius: VX.Radius.medium))
             .overlay { RoundedRectangle(cornerRadius: VX.Radius.medium).stroke(selected ? VX.primary : VX.outline, lineWidth: selected ? 2 : 1) }
             .opacity(available ? 1 : 0.55)
+            .vxHover(cornerRadius: VX.Radius.medium)
         }
         .buttonStyle(.vxPressable)
         .disabled(!available)

@@ -274,3 +274,11 @@ The Mac app moved almost nothing: the skeleton shimmer was its only animation (V
   - *Install progress.* The bar glides between updates and the counts and percentage roll. A finished install shows a bouncing tick, and a failure shakes.
   - *Colours.* The browse lists and the content rows use Voxelium's colours instead of the system's green, red, orange and secondary.
   - *Development switch.* `VXL_UI_TAB=install|accounts|settings` opens the app on that page, for screenshots (macOS doesn't let a script press keys without Accessibility access).
+- **Step 4 (sheets, toasts, feedback):**
+  - *Toasts* (`Design/Toast.swift`). Short notes at the bottom of the window. Each slides up while growing from 92% (`.bouncy(0.35)`), its icon bounces, and a thin bar shows the 3.5 s it stays. Pointing at it stops the clock; ✕ closes it. One shows at a time.
+    - Used for: a version installed (`LauncherModel.announce`, successes only), a modpack installed, Minecraft closing normally (instead of the "Minecraft exited" banner, which stayed until the next launch), the sign-in code copied, and every success message of the mods, packs and worlds tabs.
+    - Errors stay on the page as banners or sheets.
+    - `VXL_UI_TOAST="text"` shows one at start, for screenshots.
+  - *Steps inside cards and sheets.* The Microsoft sign-in card's steps (button → working → code → failed), the modpack install section (working → installed or failed) and the loader build row fade and blur into each other (`blurReplace`), so they change size smoothly. Failures shake once.
+    - In the modpack install section, the counts roll, and "Installed" ticks with a bounce. Its text now says the pack is under Installed on the Play page (the Mac has no Versions page).
+  - *Other one-off effects.* The install sheet's loader tiles get hover, and the Install button's title cross-fades as the loader changes. The game-ended sheet's warning icon bounces once and the log tail fades in. Play's empty state has a cube that bounces once. Nothing loops.

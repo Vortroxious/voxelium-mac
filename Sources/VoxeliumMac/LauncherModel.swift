@@ -34,6 +34,11 @@ final class LauncherModel: ObservableObject {
     @Published private(set) var loadingManifest = false
     @Published private(set) var installed: Set<String> = []
     @Published private(set) var installState: [String: InstallState] = [:]
+
+    /// A short note for the window's toast ("Fabric 1.21.11 is installed"); successes only.
+    struct Notice: Equatable { let id = UUID(); let text: String }
+    @Published private(set) var notice: Notice?
+    func announce(_ text: String) { notice = Notice(text: text) }
     @Published private(set) var lastPlan: LaunchPlan?
     @Published var settings = LauncherSettings() {
         didSet { try? settingsStore?.save(settings) }
@@ -156,6 +161,7 @@ final class LauncherModel: ObservableObject {
                 }
             }
             installState[entry.id] = .finished(ok: report.outcomes.count, failed: report.failures.count)
+            if report.failures.isEmpty { announce("Minecraft \(entry.id) is ready") }
             for (item, err) in report.failures.prefix(20) { log.error("install", "\(item.destination.lastPathComponent): \(err)") }
             refreshInstalled()
         } catch {
@@ -177,6 +183,7 @@ final class LauncherModel: ObservableObject {
                 }
             }
             installState[minecraft] = .finished(ok: report.outcomes.count, failed: report.failures.count)
+            if report.failures.isEmpty { announce("\(loader.displayName) \(minecraft) is installed") }
             for (item, err) in report.failures.prefix(20) { log.error("install", "\(item.destination.lastPathComponent): \(err)") }
             log.info("install", "Installed \(loader.displayName) \(build) for \(minecraft) as \(id): \(report.outcomes.count) files, \(report.failures.count) failed")
             refreshInstalled()
@@ -233,6 +240,7 @@ final class LauncherModel: ObservableObject {
                 let mods = (try? ModpackInstaller.read(file).index.clientModCount) ?? 0
                 log.info("modpack", "Installed modpack \(id) (\(mods) mods, \(report.outcomes.count) game files)")
                 modpackState = .finished(id: id, mods: mods)
+                announce("\(id) is installed (\(mods) mod\(mods == 1 ? "" : "s"))")
             } else {
                 modpackState = .failed("\(report.failures.count) file\(report.failures.count == 1 ? "" : "s") could not be downloaded. Click Install to try again; finished files are kept.")
             }

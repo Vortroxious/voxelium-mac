@@ -9,6 +9,7 @@ import LauncherCore
 /// share one as a .zip, delete.
 struct WorldsPane: View {
     @EnvironmentObject var model: LauncherModel
+    @EnvironmentObject var toasts: ToastCenter
     let version: InstalledVersion
 
     @State private var worlds: [WorldItem] = []
@@ -71,6 +72,10 @@ struct WorldsPane: View {
         }
         .vxList()
         .animation(VX.Motion.content, value: message?.text)
+        // Successes become a toast; problems stay on the page until read.
+        .onChange(of: message?.text) { _, _ in
+            if let m = message, !m.isError { toasts.show(m.text); message = nil }
+        }
         .animation(VX.Motion.content, value: working)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.folder, .zip], allowsMultipleSelection: true) { result in
             importWorlds(result)

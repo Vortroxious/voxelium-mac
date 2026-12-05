@@ -16,6 +16,7 @@ struct PlayView: View {
     /// Goes up with each failed start, to shake the banner that says so.
     @State private var failures = 0
     @MotionEnabled private var motion
+    @State private var emptyShown = false
 
     struct VersionCounts: Equatable { var mods: Int?; var worlds: Int }
 
@@ -125,8 +126,11 @@ struct PlayView: View {
             Banner(.progress, m).vxTransition(.move(edge: .top).combined(with: .opacity))
         case .running(let m):
             Banner(.progress, m).vxTransition(.move(edge: .top).combined(with: .opacity))
-        case .finished(let ok, let m):
-            Banner(ok ? .info : .error, ok ? "Minecraft exited" : "Minecraft did not start", message: m)
+        case .finished(true, _):
+            // A normal exit is a toast ("Minecraft closed"), not a banner that stays.
+            EmptyView()
+        case .finished(false, let m):
+            Banner(.error, "Minecraft did not start", message: m)
                 .vxShake(trigger: failures)
                 .vxTransition(.move(edge: .top).combined(with: .opacity))
         }
@@ -137,6 +141,9 @@ struct PlayView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: "cube.transparent").font(.system(size: 34, weight: .semibold)).foregroundStyle(VX.primary)
+                .symbolEffect(.bounce, value: emptyShown && motion)
+                .onAppear { emptyShown = true }
             Text("Nothing installed yet").font(.vxTitle)
             Text("Pick a Minecraft version and a mod loader to get started.").font(.vxBody).foregroundStyle(VX.onSurfaceVariant)
             Button("Install Minecraft") { vxWithAnimation(VX.Motion.page) { tab = .install } }.buttonStyle(PrimaryButtonStyle(height: 48)).padding(.top, 4)

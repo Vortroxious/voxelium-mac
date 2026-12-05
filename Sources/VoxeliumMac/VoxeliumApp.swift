@@ -11,6 +11,7 @@ struct VoxeliumApp: App {
     @StateObject private var accounts = AccountModel()
     @StateObject private var updates = UpdateModel()
     @StateObject private var appearance = AppearanceModel()
+    @StateObject private var toasts = ToastCenter()
 
     var body: some Scene {
         WindowGroup("Voxelium") {
@@ -20,6 +21,7 @@ struct VoxeliumApp: App {
                 .environmentObject(accounts)
                 .environmentObject(updates)
                 .environmentObject(appearance)
+                .environmentObject(toasts)
                 .frame(minWidth: 760, minHeight: 560)
                 .task {
                     await model.start()
@@ -115,8 +117,10 @@ private struct SidebarItem: View {
 }
 
 struct ContentView: View {
+    @EnvironmentObject var model: LauncherModel
     @EnvironmentObject var minecraft: MinecraftLauncher
     @EnvironmentObject var appearance: AppearanceModel
+    @EnvironmentObject var toasts: ToastCenter
     /// The page to open on: Play, or (for checking the UI in development) the page named by
     /// `VXL_UI_TAB` (play, install, accounts, settings).
     @State private var tab: AppTab = AppTab.allCases.first {
@@ -159,6 +163,7 @@ struct ContentView: View {
                 }
             }
             .vxPage()
+            .toastHost()
         }
         .tint(VX.primary)
         // iOS buttons without a style are plain tinted text; macOS draws push buttons.
@@ -174,12 +179,21 @@ struct ContentView: View {
             case .running: gameWasRunning = true
             case .finished(let ok, let message):
                 if gameWasRunning && !ok { gameEnded = GameEnded(message: message) }
+                if ok { toasts.show("Minecraft closed", symbol: "checkmark.circle.fill") }
                 gameWasRunning = false
             default: break
             }
         }
         .sheet(item: $gameEnded) { GameEndedSheet(message: $0.message) }
         .onChange(of: tab) { _, t in chosen[t, default: 0] += 1 }
+        .onChange(of: model.notice) { _, notice in if let notice { toasts.show(notice.text) } }
+        // For checking the UI in development: VXL_UI_TOAST="text" shows a toast at start.
+        .task {
+            if let text = ProcessInfo.processInfo.environment["VXL_UI_TOAST"] {
+                try? await Task.sleep(for: .seconds(1.5))
+                toasts.show(text)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .voxeliumSelectTab)) { n in
             if let t = n.object as? AppTab { select(t) }
         }

@@ -28,6 +28,7 @@ struct AccountsView: View {
                     SectionLabel("Microsoft account").padding(.top, 8)
                     microsoft
                 }
+                .vxAnimation(VX.Motion.content, value: accounts.account?.username)
                 .padding(.horizontal, VX.pageMargin).padding(.bottom, 16)
                 .frame(maxWidth: 720).frame(maxWidth: .infinity)
             }
@@ -93,9 +94,26 @@ private struct AccountRow: View {
 /// Microsoft sign-in: the button, then each step of it (device code or Microsoft's web page).
 private struct SignInCard: View {
     @EnvironmentObject var accounts: AccountModel
+    @EnvironmentObject var toasts: ToastCenter
     @Environment(\.openURL) private var openURL
 
+    /// Each step fades and blurs into the next (Modrinth's modal steps do the same), so the
+    /// card changes size smoothly; a failure shakes once.
     var body: some View {
+        ZStack(alignment: .topLeading) { step.vxTransition(AnyTransition(.blurReplace)) }
+            .vxAnimation(VX.Motion.content, value: Self.kind(accounts.signIn))
+    }
+
+    private static func kind(_ s: AccountModel.SignIn) -> Int {
+        switch s {
+        case .idle: 0
+        case .working: 1
+        case .waitingForUser: 2
+        case .failed: 3
+        }
+    }
+
+    @ViewBuilder private var step: some View {
         switch accounts.signIn {
         case .idle:
             VStack(alignment: .leading, spacing: 10) {
@@ -123,6 +141,7 @@ private struct SignInCard: View {
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(code.userCode, forType: .string)
+                    toasts.show("Code copied: paste it on Microsoft's page", symbol: "doc.on.clipboard")
                     openURL(code.verificationURL)
                 } label: { SwiftUI.Label("Copy code and open the page", systemImage: "safari") }
                 .buttonStyle(PrimaryButtonStyle(height: 48))
@@ -135,6 +154,7 @@ private struct SignInCard: View {
             Banner(.error, "Sign-in didn't work", message: message) {
                 Button("Try again") { accounts.startSignIn() }.font(.footnote.weight(.bold))
             }
+            .vxShake(trigger: message)
         }
     }
 

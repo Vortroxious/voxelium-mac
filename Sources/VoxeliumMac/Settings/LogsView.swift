@@ -101,6 +101,8 @@ struct GameEndedSheet: View {
     @Environment(\.dismiss) private var dismiss
     let message: String
     @State private var tail: String?
+    @State private var shown = false
+    @MotionEnabled private var motion
 
     var body: some View {
         NavigationStack {
@@ -108,6 +110,7 @@ struct GameEndedSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.title2).foregroundStyle(VX.error)
+                            .symbolEffect(.bounce, value: shown && motion)
                             .frame(width: 48, height: 48)
                             .background(VX.errorContainer, in: RoundedRectangle(cornerRadius: VX.Radius.medium))
                         VStack(alignment: .leading, spacing: 2) {
@@ -128,6 +131,7 @@ struct GameEndedSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(VX.surfaceLowest, in: RoundedRectangle(cornerRadius: VX.Radius.medium))
                         .overlay { RoundedRectangle(cornerRadius: VX.Radius.medium).stroke(VX.outline, lineWidth: 1) }
+                        .vxTransition(.vxRise())
                     }
                     let files = LogFiles.existing(model.paths)
                     if !files.isEmpty {
@@ -142,6 +146,10 @@ struct GameEndedSheet: View {
             .vxPage()
             .toolbar { Button("Close") { dismiss() } }
         }
-        .task { tail = LogFiles.gameLogTail(model.paths) }
+        .task {
+            shown = true
+            let t = LogFiles.gameLogTail(model.paths)
+            vxWithAnimation(VX.Motion.content) { tail = t }
+        }
     }
 }

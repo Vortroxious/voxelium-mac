@@ -137,28 +137,45 @@ private struct ModpackInstallSection: View {
             switch model.modpackState {
             case .working(let stage, let done, let total):
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(stage).font(.callout)
+                    Text(stage).font(.callout).contentTransition(.interpolate)
                     if total > 1 {
                         ProgressView(value: Double(done), total: Double(total)) {
-                            Text("\(done) of \(total)").font(.caption).foregroundStyle(.secondary)
+                            Text("\(done) of \(total)").font(.caption).foregroundStyle(VX.onSurfaceVariant)
+                                .monospacedDigit().contentTransition(.numericText(value: Double(done)))
                         }
+                        .animation(VX.Motion.progress, value: done)
                     } else {
-                        ProgressView()
+                        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Working…").font(.caption).foregroundStyle(VX.onSurfaceVariant) }
                     }
                 }
+                .animation(VX.Motion.content, value: stage)
+                .vxTransition(AnyTransition(.blurReplace))
             case .finished(let id, let mods):
-                Label("Installed as \(id). Find it under Installed on the Versions page.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                Label("Installed as \(id). Find it under Installed on the Play page.", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(VX.primary)
+                    .symbolEffect(.bounce, value: id)
+                    .vxTransition(AnyTransition(.blurReplace))
                 if mods > ModpackIndex.largeModCount {
                     Label("It has \(mods) mods. Packs this large need 8 GB of memory or more (Settings → Game).",
-                          systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                          systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(VX.tertiary)
                 }
             case .failed(let message):
-                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(VX.error)
+                    .vxShake(trigger: message)
                 installButton
             case .idle:
                 installButton
             }
+        }
+        .vxAnimation(VX.Motion.content, value: Self.kind(model.modpackState))
+    }
+
+    private static func kind(_ s: LauncherModel.ModpackState) -> Int {
+        switch s {
+        case .idle: 0
+        case .working: 1
+        case .finished: 2
+        case .failed: 3
         }
     }
 
@@ -270,7 +287,7 @@ struct ModpackImportView: View {
                     LabeledContent("Mods", value: "\(index.clientModCount)")
                     if index.clientModCount > ModpackIndex.largeModCount {
                         Label("This pack has \(index.clientModCount) mods. Packs this large need 8 GB of memory or more (Settings → Game).",
-                              systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                              systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(VX.tertiary)
                     }
                     if let summary = index.summary, !summary.isEmpty { Text(summary).font(.callout) }
                 }
