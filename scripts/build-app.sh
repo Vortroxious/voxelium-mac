@@ -28,6 +28,8 @@ if [ "$CONFIG" = release ]; then
   /usr/bin/strip -S "$APP/Contents/MacOS/Voxelium"
 fi
 cp "$WS/Resources/THIRD_PARTY_NOTICES.txt" "$WS/LICENSE" "$APP/Contents/Resources/"
+# The icon: Voxelium for iOS's artwork in the macOS grid (scripts/make-icon.swift).
+cp "$WS/Resources/Icon/AppIcon.icns" "$APP/Contents/Resources/"
 # The GL layer (backend B), when Mesa is built: patched GLFW + Mesa, signed already.
 if [ -f "$BUILD/mesa/kosmickrisp/libEGL_mesa.dylib" ]; then
   LAYER="$("$WS/scripts/package-layer.sh")"
@@ -49,6 +51,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>io.github.voxelium.mac</string>
   <key>CFBundleExecutable</key><string>Voxelium</string>
   <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>

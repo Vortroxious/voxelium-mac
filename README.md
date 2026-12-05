@@ -37,6 +37,7 @@ bash scripts/vxl.sh launch 26.3
 - `watch-game.sh` logs a running Minecraft's memory (footprint, resident, GPU) every 30 s to `build/logs/memory/` and prints whether it still grows after the first 5 minutes. Start it, then press Play.
 - `vxl.sh launch <id> --backend zink-kosmickrisp` launches on the GL layer from the command line (`zink-moltenvk` for backend C).
 - `bench-shaders.sh [N]` times shader compiles on each backend: N pack-sized programs on a first, second and third load (the conformance test's `compile` scene). In the game, KosmicKrisp prints its compile totals as `[kk-compile]` lines, and `pack-report.py` shows them per pack.
+- `make-icon.swift` (run with `swift`) turns the iOS icon artwork into the macOS icon set behind `Resources/Icon/AppIcon.icns`; see its header.
 - `build-dmg.sh` builds the release app (in `build/dmg/stage`, so a running `build/app` copy is left alone) and `build/dmg/Voxelium-<version>-<build>.dmg`, then runs `test-dmg.sh` on it. Everything is signed with the hardened runtime: ad hoc by default, with your Developer ID when `VXL_SIGN_IDENTITY` is set, and notarized and stapled when `VXL_NOTARY_PROFILE` names a `notarytool` keychain profile as well (see the script's header).
 - `test-dmg.sh [dmg] [--no-launch]` mounts a DMG and checks what a new Mac would see: signatures and the hardened runtime, that every linked library is in the bundle or in macOS, no keys or Mojang files, Gatekeeper's verdict, and that an installed copy starts with an empty data folder and no account.
 

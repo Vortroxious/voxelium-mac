@@ -119,4 +119,42 @@ import Testing
         let future = Data(#"{"playerName":"P","glBackend":"something-new"}"#.utf8)
         #expect(try JSONDecoder().decode(LauncherSettings.self, from: future).glBackend == .appleGL)
     }
+
+    @Test func aVersionCanHaveItsOwnRenderer() throws {
+        var s = LauncherSettings(glBackend: .zinkKosmicKrisp)
+        #expect(s.renderer(for: "1.21.11") == .zinkKosmicKrisp)
+        s.setRenderer(.appleGL, for: "1.21.11")
+        s.setRenderer(.zinkMoltenVK, for: "26.3")
+        #expect(s.renderer(for: "1.21.11") == .appleGL)
+        #expect(s.renderer(for: "26.3") == .zinkMoltenVK)
+        #expect(s.renderer(for: "1.20.1") == .zinkKosmicKrisp)
+        // The default changes for versions without their own choice only.
+        s.glBackend = .appleGL
+        #expect(s.renderer(for: "1.20.1") == .appleGL)
+        #expect(s.renderer(for: "26.3") == .zinkMoltenVK)
+        s.setRenderer(nil, for: "26.3")
+        #expect(s.renderer(for: "26.3") == .appleGL)
+        #expect(s.versionRenderers == ["1.21.11": .appleGL])
+
+        let back = try JSONDecoder().decode(LauncherSettings.self, from: JSONEncoder().encode(s))
+        #expect(back == s)
+    }
+
+    @Test func versionRenderersTolerateOldAndNewFiles() throws {
+        // A file from before per-version renderers.
+        let old = Data(#"{"playerName":"P","glBackend":"zink-kosmickrisp"}"#.utf8)
+        let a = try JSONDecoder().decode(LauncherSettings.self, from: old)
+        #expect(a.versionRenderers.isEmpty)
+        #expect(a.renderer(for: "1.21.11") == .zinkKosmicKrisp)
+        // A backend from a newer build drops that entry only.
+        let future = Data(#"{"glBackend":"apple-gl","versionRenderers":{"1.21.11":"zink-moltenvk","26.3":"something-new"}}"#.utf8)
+        let b = try JSONDecoder().decode(LauncherSettings.self, from: future)
+        #expect(b.versionRenderers == ["1.21.11": .zinkMoltenVK])
+        #expect(b.renderer(for: "26.3") == b.glBackend)
+        // A damaged value leaves the rest of the settings alone.
+        let broken = Data(#"{"playerName":"Q","versionRenderers":[1,2]}"#.utf8)
+        let c = try JSONDecoder().decode(LauncherSettings.self, from: broken)
+        #expect(c.playerName == "Q")
+        #expect(c.versionRenderers.isEmpty)
+    }
 }

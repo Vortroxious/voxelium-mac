@@ -39,6 +39,8 @@ echo "$DMG ($(du -h "$DMG" | cut -f1))"
 APP="$MNT/Voxelium.app"
 [ -d "$APP" ] && ok "Voxelium.app is in the image" || { fail "no Voxelium.app in the image"; exit 1; }
 [ "$(readlink "$MNT/Applications")" = "/Applications" ] && ok "Applications link" || fail "Applications link"
+ICON="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$APP/Contents/Info.plist" 2>/dev/null || true)"
+[ -n "$ICON" ] && [ -f "$APP/Contents/Resources/$ICON.icns" ] && ok "app icon ($ICON.icns)" || fail "no app icon"
 
 /usr/bin/codesign --verify --deep --strict "$APP" 2>/dev/null && ok "app signature verifies (deep, strict)" || fail "app signature"
 MACHO=("$APP/Contents/MacOS/Voxelium")

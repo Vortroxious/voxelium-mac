@@ -115,8 +115,13 @@ struct RendererSettingsView: View {
                     .disabled(!available(b))
                     .opacity(available(b) ? 1 : 0.5)
                 }
-                Text("This applies the next time you start Minecraft. The GL layer runs Minecraft 1.13 and newer: up to 1.21.x through GLFW, 26.x through SDL3 on OpenGL.")
+                Text("This is the default for every version; a version can have its own in its Settings tab. It applies the next time you start Minecraft. The GL layer runs Minecraft 1.13 and newer: up to 1.21.x through GLFW, 26.x through SDL3 on OpenGL.")
                     .font(.vxCaption).foregroundStyle(VX.onSurfaceVariant).padding(.top, 4)
+                let own = model.settings.versionRenderers.sorted { $0.key < $1.key }
+                if !own.isEmpty {
+                    Text("With their own renderer: " + own.map { "\($0.key) (\($0.value.shortName))" }.joined(separator: ", "))
+                        .font(.vxCaption).foregroundStyle(VX.onSurfaceVariant)
+                }
                 if let layer {
                     Text("GL layer: \(layer.directory.path)")
                         .font(.vxCaption).foregroundStyle(VX.onSurfaceVariant).textSelection(.enabled)

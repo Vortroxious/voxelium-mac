@@ -25,7 +25,7 @@ struct PlayView: View {
                     banners
                     if let last {
                         LastPlayedCard(version: last, counts: counts[last.id], memoryMB: model.settings.maxMemoryMB,
-                                       renderer: model.settings.glBackend, flow: flow)
+                                       renderer: model.settings.renderer(for: last.id), flow: flow)
                         HStack {
                             SectionLabel("Installed · \(installed.count)")
                             Spacer()
@@ -126,7 +126,7 @@ struct LastPlayedCard: View {
     let version: InstalledVersion
     let counts: PlayView.VersionCounts?
     let memoryMB: Int
-    /// Settings → Renderer, shown so it's clear what Play will use.
+    /// The renderer Play will use: the version's own choice, else Settings → Renderer.
     let renderer: GLBackend
     @ObservedObject var flow: LaunchFlow
 
@@ -170,6 +170,7 @@ struct LastPlayedCard: View {
 
 /// One installed version under the card.
 struct InstalledVersionRow: View {
+    @EnvironmentObject var model: LauncherModel
     let version: InstalledVersion
     let counts: PlayView.VersionCounts?
     @ObservedObject var flow: LaunchFlow
@@ -202,6 +203,8 @@ struct InstalledVersionRow: View {
         if version.isModpack { parts.append("Modpack · \(version.loaderLine)") } else if !version.isModded { parts.append("Vanilla") }
         if let mods = counts?.mods { parts.append(plural(mods, "mod")) }
         if let worlds = counts?.worlds, worlds > 0 { parts.append(plural(worlds, "world")) }
+        // Only a version's own renderer is shown here; the rest use Settings → Renderer.
+        if let own = model.settings.versionRenderers[version.id] { parts.append(own.shortName) }
         return parts.joined(separator: " · ")
     }
 }

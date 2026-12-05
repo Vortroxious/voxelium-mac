@@ -17,11 +17,15 @@ public struct LauncherSettings: Codable, Sendable, Equatable {
     /// `effectiveRenderScale`. On by default.
     public var largeInterface: Bool
     /// How the game draws: Apple's OpenGL 4.1 or the Voxelium GL layer (Settings → Renderer).
+    /// The default for every version without its own choice in `versionRenderers`.
     public var glBackend: GLBackend
+    /// Renderers chosen for single versions (version ID → backend), set in a version's
+    /// Settings tab. A version not listed uses `glBackend`.
+    public var versionRenderers: [String: GLBackend]
 
     public static let renderScaleRange: ClosedRange<Double> = 0.25...1.0
 
-    public init(selectedVersion: String? = nil, playerName: String = "Player", maxMemoryMB: Int = 4096, showSnapshots: Bool = false, downloadConcurrency: Int = 8, renderScale: Double = 0.5, useMicrosoftAccount: Bool = true, largeInterface: Bool = true, glBackend: GLBackend = .appleGL) {
+    public init(selectedVersion: String? = nil, playerName: String = "Player", maxMemoryMB: Int = 4096, showSnapshots: Bool = false, downloadConcurrency: Int = 8, renderScale: Double = 0.5, useMicrosoftAccount: Bool = true, largeInterface: Bool = true, glBackend: GLBackend = .appleGL, versionRenderers: [String: GLBackend] = [:]) {
         self.selectedVersion = selectedVersion
         self.playerName = playerName
         self.maxMemoryMB = maxMemoryMB
@@ -31,6 +35,17 @@ public struct LauncherSettings: Codable, Sendable, Equatable {
         self.useMicrosoftAccount = useMicrosoftAccount
         self.largeInterface = largeInterface
         self.glBackend = glBackend
+        self.versionRenderers = versionRenderers
+    }
+
+    /// The renderer a version starts with: its own choice, else the default.
+    public func renderer(for versionID: String) -> GLBackend {
+        versionRenderers[versionID] ?? glBackend
+    }
+
+    /// Sets a version's own renderer; nil goes back to the default.
+    public mutating func setRenderer(_ backend: GLBackend?, for versionID: String) {
+        versionRenderers[versionID] = backend
     }
 
     /// Tolerates missing keys so older files keep loading after new fields are added.
@@ -47,6 +62,9 @@ public struct LauncherSettings: Codable, Sendable, Equatable {
         largeInterface = try c.decodeIfPresent(Bool.self, forKey: .largeInterface) ?? d.largeInterface
         // An unknown backend (from a newer build) falls back to the default.
         glBackend = (try? c.decodeIfPresent(GLBackend.self, forKey: .glBackend)) ?? d.glBackend
+        // Per entry: a backend this build doesn't know drops that entry only.
+        let raw = (try? c.decodeIfPresent([String: String].self, forKey: .versionRenderers)) ?? nil
+        versionRenderers = (raw ?? [:]).compactMapValues(GLBackend.init(rawValue:))
     }
 
     /// The render scale the game window really uses (mirrors `vxEffectiveRenderScale` in

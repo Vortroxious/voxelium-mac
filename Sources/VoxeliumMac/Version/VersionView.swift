@@ -100,6 +100,7 @@ struct VersionSettingsPane: View {
                     InstallRowStatus(id: entry.id).listRowBackground(Color.clear)
                 }
             }
+            VersionRendererSection(version: version)
             Section {
                 SettingRow("Launch plan", summary: "Shows how Minecraft would start, without starting it.") {
                     Button("Prepare") { model.preparePlan(version.id) }
@@ -172,6 +173,39 @@ struct VersionSettingsPane: View {
 }
 
 /// The progress line of a version that is installing or being checked.
+/// A version's renderer: the default from Settings → Renderer, or its own choice.
+struct VersionRendererSection: View {
+    @EnvironmentObject var model: LauncherModel
+    let version: InstalledVersion
+    private let layer = GLLayer.locate()
+
+    var body: some View {
+        let own = model.settings.versionRenderers[version.id]
+        Section {
+            PickRow(title: "Use the default", summary: model.settings.glBackend.displayName, selected: own == nil) {
+                model.settings.setRenderer(nil, for: version.id)
+            }
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)).listRowBackground(Color.clear)
+            ForEach(GLBackend.allCases, id: \.self) { b in
+                PickRow(title: b.displayName, summary: available(b) ? nil : "Not in this build of Voxelium.", selected: own == b) {
+                    model.settings.setRenderer(b, for: version.id)
+                }
+                .disabled(!available(b))
+                .opacity(available(b) ? 1 : 0.5)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)).listRowBackground(Color.clear)
+            }
+        } header: {
+            Text("Renderer")
+        } footer: {
+            Text("For this version only; the default is in Settings → Renderer. Applies the next time this version starts.")
+        }
+    }
+
+    private func available(_ b: GLBackend) -> Bool {
+        !b.needsLayer || (layer?.supports(b) ?? false)
+    }
+}
+
 struct InstallRowStatus: View {
     @EnvironmentObject var model: LauncherModel
     let id: String
