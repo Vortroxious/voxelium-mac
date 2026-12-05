@@ -218,6 +218,25 @@ int main(int argc, char** argv)
     const double elapsed = (double) (SDL_GetTicksNS() - start) / 1e9;
     printf("%d frames in %.2f s: %.2f ms a frame (vsync on); framebuffer %dx%d -> %dx%d\n",
            frames, elapsed, elapsed * 1000.0 / frames, width0, height0, width1, height1);
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+    const int hz = mode ? (int) (mode->refresh_rate + 0.5f) : 0;
+    // Vsync on should hold the display's refresh. The layer is checked;
+    // Apple GL is only reported, because it lets frames through faster.
+    // macOS doesn't pace a window that is covered by others (frames go at
+    // about 8 ms or faster), so a covered window is reported, not checked.
+    const int visible = (([(__bridge NSWindow*) SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+                                                    SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL) occlusionState]
+          & NSWindowOcclusionStateVisible) != 0);
+    if (hz > 0 && !visible)
+        printf("vsync: display %d Hz: not checked, the window is covered\n", hz);
+    else if (hz > 0)
+    {
+        const double period = 1000.0 / hz, ms = elapsed * 1000.0 / frames;
+        const int held = ms > period * 0.85 && ms < period * 1.25;
+        printf("vsync: display %d Hz (%.2f ms a refresh): %s\n", hz, period, held ? "held" : "not held");
+        if (!held && strstr((const char*) glGetString(GL_RENDERER), "zink"))
+            failures++;
+    }
 
     // Uncapped: how fast frames go through without vsync, at the new size.
     SDL_GL_SetSwapInterval(0);

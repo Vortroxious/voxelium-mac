@@ -27,7 +27,7 @@ failed=0
 run() {  # name, env assignments..., then the binary runs
   local name="$1"; shift
   if env "$@" "$BIN" ${HOLD[@]+"${HOLD[@]}"} > "$L/$name.log" 2>&1; then status=ok; else status=FAILED; failed=1; fi
-  printf '%-9s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|uncapped' "$L/$name.log" | tr '\n' ' ')"
+  printf '%-9s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|uncapped|vsync:' "$L/$name.log" | tr '\n' ' ')"
 }
 mkdir -p "$BUILD/screenshots"
 run stock VXGL_EGL_LIBRARY= VXGL_TEST_SCREENSHOT="$BUILD/screenshots/glfw-stock.png"
