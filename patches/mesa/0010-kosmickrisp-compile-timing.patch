@@ -1,0 +1,183 @@
+--- a/src/kosmickrisp/bridge/mtl_compiler.h
++++ b/src/kosmickrisp/bridge/mtl_compiler.h
+@@ -15,6 +15,20 @@
+ /* Bridge enums */
+ enum mtl_pixel_format;
+ 
++/* VXGL: compile timing. The driver's shader compiles and the Metal work in
++ * them are added up and printed as one "[kk-compile]" line on stderr, at
++ * most every 2 s while compiling and once at exit. */
++enum mtl_compile_stat {
++   MTL_STAT_LIBRARY,          /* MSL source -> MTLLibrary */
++   MTL_STAT_RENDER_PIPELINE,  /* MTLRenderPipelineState */
++   MTL_STAT_COMPUTE_PIPELINE, /* MTLComputePipelineState */
++   MTL_STAT_COMPILE,          /* a whole vkCreate*Pipelines / shader compile */
++   MTL_STAT_CACHED,           /* a shader rebuilt from the pipeline cache */
++   MTL_STAT_COUNT,
++};
++uint64_t mtl_stat_now(void);
++void mtl_stat_add(enum mtl_compile_stat stat, uint64_t start);
++
+ /* Compiler */
+ mtl_compiler *mtl_new_compiler(mtl_device *device);
+ 
+--- a/src/kosmickrisp/bridge/mtl_compiler.m
++++ b/src/kosmickrisp/bridge/mtl_compiler.m
+@@ -7,7 +7,11 @@
+ #include "mtl_compiler.h"
+ #include "mtl_format.h"
+ 
++#include <stdatomic.h>
++#include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
++#include <time.h>
+ 
+ #include <Metal/MTL4ComputePipeline.h>
+ #include <Metal/MTL4LibraryDescriptor.h>
+@@ -15,6 +19,56 @@
+ #include <Metal/MTL4RenderPipeline.h>
+ #include <Metal/MTLDevice.h>
+ 
++/* VXGL: compile timing (see mtl_compiler.h) */
++static _Atomic uint64_t stat_ns[MTL_STAT_COUNT], stat_n[MTL_STAT_COUNT], stat_max[MTL_STAT_COUNT];
++static _Atomic uint64_t stat_last_print;
++static atomic_flag stat_atexit = ATOMIC_FLAG_INIT;
++
++uint64_t
++mtl_stat_now(void)
++{
++   return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
++}
++
++static void
++mtl_stat_print(void)
++{
++   uint64_t ms[MTL_STAT_COUNT], n[MTL_STAT_COUNT], max[MTL_STAT_COUNT];
++   for (int i = 0; i < MTL_STAT_COUNT; i++) {
++      ms[i] = atomic_load(&stat_ns[i]) / 1000000;
++      n[i] = atomic_load(&stat_n[i]);
++      max[i] = atomic_load(&stat_max[i]) / 1000000;
++   }
++   if (!n[MTL_STAT_COMPILE] && !n[MTL_STAT_CACHED])
++      return;
++   fprintf(stderr,
++           "[kk-compile] compiled %llu in %llu ms (slowest %llu ms); from cache %llu in %llu ms (slowest %llu ms); "
++           "Metal: %llu libraries %llu ms, %llu render pipelines %llu ms, %llu compute pipelines %llu ms\n",
++           n[MTL_STAT_COMPILE], ms[MTL_STAT_COMPILE], max[MTL_STAT_COMPILE],
++           n[MTL_STAT_CACHED], ms[MTL_STAT_CACHED], max[MTL_STAT_CACHED],
++           n[MTL_STAT_LIBRARY], ms[MTL_STAT_LIBRARY],
++           n[MTL_STAT_RENDER_PIPELINE], ms[MTL_STAT_RENDER_PIPELINE],
++           n[MTL_STAT_COMPUTE_PIPELINE], ms[MTL_STAT_COMPUTE_PIPELINE]);
++}
++
++void
++mtl_stat_add(enum mtl_compile_stat stat, uint64_t start)
++{
++   uint64_t now = mtl_stat_now(), ns = now - start;
++   atomic_fetch_add(&stat_ns[stat], ns);
++   atomic_fetch_add(&stat_n[stat], 1);
++   uint64_t max = atomic_load(&stat_max[stat]);
++   while (ns > max && !atomic_compare_exchange_weak(&stat_max[stat], &max, ns))
++      ;
++   if (stat != MTL_STAT_COMPILE && stat != MTL_STAT_CACHED)
++      return;
++   if (!atomic_flag_test_and_set(&stat_atexit))
++      atexit(mtl_stat_print);
++   uint64_t last = atomic_load(&stat_last_print);
++   if (now - last >= 2000000000ull && atomic_compare_exchange_strong(&stat_last_print, &last, now))
++      mtl_stat_print();
++}
++
+ /* Compiler */
+ mtl_compiler *
+ mtl_new_compiler(mtl_device *device)
+@@ -56,7 +110,9 @@
+       desc.options = opts;
+ 
+       NSError *error;
++      uint64_t start = mtl_stat_now();
+       id<MTLLibrary> lib = [comp newLibraryWithDescriptor:desc error:&error];
++      mtl_stat_add(MTL_STAT_LIBRARY, start);
+ 
+       if (lib == nil) {
+          fprintf(stderr, "Failed to create MTLLibrary: %s\n", [error.localizedDescription UTF8String]);
+@@ -109,8 +165,10 @@
+       desc.maxTotalThreadsPerThreadgroup = max_total_threads_per_threadgroup;
+ 
+       NSError *error;
++      uint64_t start = mtl_stat_now();
+       id<MTLComputePipelineState> pipeline = [comp newComputePipelineStateWithDescriptor:desc compilerTaskOptions:nil
+                                                                                    error:&error];
++      mtl_stat_add(MTL_STAT_COMPUTE_PIPELINE, start);
+ 
+       if (pipeline == nil) {
+          fprintf(stderr, "Failed to create MTLComputePipelineState: %s\n", [error.localizedDescription UTF8String]);
+@@ -209,8 +267,10 @@
+       MTL4RenderPipelineDescriptor *desc = (MTL4RenderPipelineDescriptor *)descriptor;
+ 
+       NSError *error = nil;
++      uint64_t start = mtl_stat_now();
+       id<MTLRenderPipelineState> pipeline = [comp newRenderPipelineStateWithDescriptor:desc compilerTaskOptions:nil
+                                                                                  error:&error];
++      mtl_stat_add(MTL_STAT_RENDER_PIPELINE, start);
+ 
+       if (pipeline == nil) {
+          fprintf(stderr, "Failed to create MTLRenderPipelineState: %s\n", [error.localizedDescription UTF8String]);
+--- a/src/kosmickrisp/vulkan/kk_shader.c
++++ b/src/kosmickrisp/vulkan/kk_shader.c
+@@ -1701,7 +1701,7 @@
+ }
+ 
+ static VkResult
+-kk_compile_shaders(struct vk_device *device, uint32_t shader_count,
++kk_compile_shaders_timed(struct vk_device *device, uint32_t shader_count,
+                    struct vk_shader_compile_info *infos,
+                    const struct vk_graphics_pipeline_state *state,
+                    const struct vk_features *enabled_features,
+@@ -1892,7 +1892,7 @@
+ }
+ 
+ static VkResult
+-kk_deserialize_shader(struct vk_device *vk_dev, struct blob_reader *blob,
++kk_deserialize_shader_timed(struct vk_device *vk_dev, struct blob_reader *blob,
+                       uint32_t binary_version,
+                       const VkAllocationCallbacks *pAllocator,
+                       struct vk_shader **shader_out)
+@@ -1950,8 +1950,36 @@
+ fail:
+    kk_shader_destroy(&dev->vk, shader, pAllocator);
+    return vk_error(dev, result);
++}
++
++/* VXGL: time every compile and every shader rebuilt from the cache. */
++static VkResult
++kk_compile_shaders(struct vk_device *device, uint32_t shader_count,
++                   struct vk_shader_compile_info *infos,
++                   const struct vk_graphics_pipeline_state *state,
++                   const struct vk_features *enabled_features,
++                   const VkAllocationCallbacks *pAllocator,
++                   struct vk_shader **shaders_out)
++{
++   uint64_t start = mtl_stat_now();
++   VkResult result = kk_compile_shaders_timed(device, shader_count, infos, state,
++                                              enabled_features, pAllocator, shaders_out);
++   mtl_stat_add(MTL_STAT_COMPILE, start);
++   return result;
+ }
+ 
++static VkResult
++kk_deserialize_shader(struct vk_device *vk_dev, struct blob_reader *blob,
++                      uint32_t binary_version,
++                      const VkAllocationCallbacks *pAllocator,
++                      struct vk_shader **shader_out)
++{
++   uint64_t start = mtl_stat_now();
++   VkResult result = kk_deserialize_shader_timed(vk_dev, blob, binary_version, pAllocator, shader_out);
++   mtl_stat_add(MTL_STAT_CACHED, start);
++   return result;
++}
++
+ void
+ kk_cmd_bind_compute_shader(struct kk_cmd_buffer *cmd, struct kk_shader *shader)
+ {

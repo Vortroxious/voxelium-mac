@@ -1,6 +1,6 @@
 // vxgl-conformance: command line.
 //   vxgl-conformance --backend native|zink [--lib DIR] [--vulkan FILE] [--gl 4.6]
-//                    [--compat] [--scene NAME] [--dump DIR] [--frames N]
+//                    [--compat] [--scene NAME] [--dump DIR] [--frames N] [--compile N [--seed S]]
 //   vxgl-conformance --vulkan-info FILE
 // For zink, --override sets MESA_GL_VERSION_OVERRIDE / MESA_GLSL_VERSION_OVERRIDE
 // (e.g. --override 4.6), and each GL mode gets its own Mesa shader cache folder
@@ -29,6 +29,7 @@ static void usage(void) {
     fprintf(stderr,
             "usage: vxgl-conformance --backend native|zink [--lib DIR] [--vulkan FILE] [--gl MAJOR.MINOR]\n"
             "                        [--compat] [--override MAJOR.MINOR] [--scene NAME] [--dump DIR] [--frames N]\n"
+            "                        [--compile N [--seed S]]\n"
             "       vxgl-conformance --vulkan-info DRIVER.dylib\n");
     exit(2);
 }
@@ -36,7 +37,7 @@ static void usage(void) {
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     const char *backend = NULL, *scene = NULL, *dump = NULL, *override = NULL;
-    int major = 4, minor = 6, frames = 0;
+    int major = 4, minor = 6, frames = 0, compile_n = 0, seed = 0;
     bool compat = false;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -51,6 +52,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--scene") && v) scene = v, i++;
         else if (!strcmp(a, "--dump") && v) dump = v, i++;
         else if (!strcmp(a, "--frames") && v) frames = atoi(v), i++;
+        else if (!strcmp(a, "--compile") && v) compile_n = atoi(v), i++;
+        else if (!strcmp(a, "--seed") && v) seed = atoi(v), i++;
         else usage();
     }
     if (!backend) usage();
@@ -81,7 +84,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     printf("context ready in %.1f ms, footprint %.1f MB\n", vx_now_ms() - t, vx_footprint_mb());
-    int failed = vx_run_scenes(b, scene, dump, frames);
+    int failed = vx_run_scenes(b, scene, dump, frames, compile_n, seed);
     b->destroy();
     return failed ? 1 : 0;
 }

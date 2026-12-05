@@ -701,6 +701,86 @@ static result scene_frames(void) {
                frames_to_run, fw, fh, ms, start_mb, end_mb);
 }
 
+// Shader-compile cost: N generated programs, each about the size of a shader
+// pack's composite pass, compiled, linked and drawn once. Each program's text
+// depends only on its number, so a second run with the same shader cache
+// finds the same programs (cold vs warm, scripts/bench-shaders.sh).
+static int compile_count;
+static int compile_seed;
+static result scene_compile(void) {
+    if (!compile_count) return say(SKIP, "run with --compile N");
+    NEED_CORE33();
+    static char vs[2048], fs[8192];
+    double compile_ms = 0, draw_ms = 0, worst = 0, t_all = vx_now_ms();
+    int worst_i = 0;
+    for (int i = 0; i < compile_count; i++) {
+        const int k = compile_seed + i + 1;
+        snprintf(vs, sizeof vs,
+                 "#version 330 core\n"
+                 "out vec2 uv; out vec3 view; flat out int mode;\n"
+                 "uniform vec4 color;\n"
+                 "const float K = %d.0;\n"
+                 "void main() {\n"
+                 "  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
+                 "  uv = p; mode = int(K) %% 4;\n"
+                 "  view = normalize(vec3(p * 2.0 - 1.0, -1.0 - 0.01 * K) + color.xyz);\n"
+                 "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+                 "}\n", k);
+        snprintf(fs, sizeof fs,
+                 "#version 330 core\n"
+                 "in vec2 uv; in vec3 view; flat in int mode;\n"
+                 "uniform sampler2D colortex0, colortex1, normals, depthtex0, noisetex;\n"
+                 "uniform vec4 color; uniform vec4 sun;\n"
+                 "layout(location = 0) out vec4 o;\n"
+                 "const float K = %d.0;\n"
+                 "float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898 + K, 78.233))) * 43758.5453); }\n"
+                 "float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n"
+                 "  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }\n"
+                 "float fbm(vec2 p) { float a = 0.0, w = 0.5; for (int i = 0; i < %d; i++) { a += w * noise(p); p = p * 2.03 + K; w *= 0.5; } return a; }\n"
+                 "float ggx(vec3 n, vec3 h, float r) { float a = r * r, d = max(dot(n, h), 0.0); d = d * d * (a * a - 1.0) + 1.0; return a * a / (3.14159 * d * d); }\n"
+                 "vec3 shade(vec3 n, vec3 l, vec3 v, vec3 albedo, float rough) {\n"
+                 "  vec3 h = normalize(l + v); float nl = max(dot(n, l), 0.0);\n"
+                 "  vec3 f0 = mix(vec3(0.04), albedo, 0.1 * mod(K, 7.0));\n"
+                 "  vec3 f = f0 + (1.0 - f0) * pow(1.0 - max(dot(h, v), 0.0), 5.0);\n"
+                 "  return albedo * nl * (1.0 - f) + f * ggx(n, h, rough) * nl; }\n"
+                 "float shadow(vec3 p) { float s = 0.0; for (int i = 0; i < %d; i++) {\n"
+                 "  vec2 o = vec2(cos(float(i) * 2.4 + K), sin(float(i) * 2.4)) * sqrt(float(i) + 0.5) * 0.002;\n"
+                 "  s += step(p.z, texture(depthtex0, p.xy + o).r + 0.001); } return s / %d.0; }\n"
+                 "vec3 tonemap(vec3 c) { c *= 1.0 + 0.01 * K; return clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); }\n"
+                 "void main() {\n"
+                 "  vec3 albedo = texture(colortex0, uv).rgb;\n"
+                 "  vec3 n = normalize(texture(normals, uv).xyz * 2.0 - 1.0 + vec3(fbm(uv * K) * 0.1));\n"
+                 "  vec3 v = normalize(-view), l = normalize(sun.xyz + vec3(0.0, 1.0, 0.01 * K));\n"
+                 "  vec3 c = shade(n, l, v, albedo, 0.2 + 0.05 * mod(K, 5.0)) * shadow(vec3(uv, texture(depthtex0, uv).r));\n"
+                 "  vec3 bloom = vec3(0.0);\n"
+                 "  for (int i = 0; i < %d; i++) { vec2 o = vec2(float(i) - K * 0.01, float(i * i)) * 0.003; bloom += texture(colortex1, uv + o).rgb * exp(-float(i) * 0.3); }\n"
+                 "  if (mode == 0) c += bloom * 0.05;\n"
+                 "  else if (mode == 1) c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), 0.3) + bloom * 0.02;\n"
+                 "  else if (mode == 2) { for (int i = 0; i < 4; i++) c += texture(noisetex, uv * float(i + 1) + K).rgb * 0.01; }\n"
+                 "  else c *= 1.0 + fbm(uv * 4.0 + color.xy);\n"
+                 "  o = vec4(tonemap(c + color.rgb * 0.001), 1.0);\n"
+                 "}\n", k, 3 + k % 5, 8 + k % 9, 8 + k % 9, 6 + k % 7);
+        double t0 = vx_now_ms();
+        GLuint p = program(vs, NULL, fs);
+        if (!p) return FAIL;
+        double t1 = vx_now_ms();
+        glUseProgram(p);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glFinish();
+        double t2 = vx_now_ms();
+        compile_ms += t1 - t0;
+        draw_ms += t2 - t1;
+        if (t2 - t0 > worst) worst = t2 - t0, worst_i = i;
+        glUseProgram(0);
+        glDeleteProgram(p);
+    }
+    double all = vx_now_ms() - t_all;
+    printf("COMPILE programs=%d total_ms=%.1f per_program_ms=%.2f compile_link_ms=%.1f first_draw_ms=%.1f worst_ms=%.1f\n",
+           compile_count, all, all / compile_count, compile_ms, draw_ms, worst);
+    return say(PASS, "%d programs in %.0f ms (%.1f ms each; compile+link %.0f ms, first draws %.0f ms; worst %.1f ms, #%d)",
+               compile_count, all, all / compile_count, compile_ms, draw_ms, worst, worst_i);
+}
+
 typedef struct { const char *name; result (*run)(void); } scene;
 static const scene scenes[] = {
     {"info", scene_info},
@@ -720,11 +800,14 @@ static const scene scenes[] = {
     {"subgroup", scene_subgroup},
     {"shared_memory", scene_shared_memory},
     {"frames", scene_frames},
+    {"compile", scene_compile},
 };
 
-int vx_run_scenes(const vx_backend *b, const char *only, const char *dump, int frames) {
+int vx_run_scenes(const vx_backend *b, const char *only, const char *dump, int frames, int compile, int seed) {
     dump_dir = dump;
     frames_to_run = frames;
+    compile_count = compile;
+    compile_seed = seed;
 #define LOAD(name, type) name = (type)b->get_proc(#name);
     GL_FUNCS(LOAD)
     if (!glGetString || !glGetIntegerv) { printf("VXGL_CONFORMANCE_FAIL no GL entry points\n"); return 1; }

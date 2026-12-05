@@ -24,7 +24,8 @@ extern const char *vx_egl_vulkan;           // Vulkan driver file name in that f
 int vx_vulkan_info(const char *driver_path);
 
 // Runs the scenes matching `only` (NULL = all). Returns the number that failed.
-int vx_run_scenes(const vx_backend *b, const char *only, const char *dump_dir, int frames);
+// compile: programs for the "compile" scene (0 = skip it); seed: where their numbering starts.
+int vx_run_scenes(const vx_backend *b, const char *only, const char *dump_dir, int frames, int compile, int seed);
 
 double vx_now_ms(void);
 double vx_footprint_mb(void);

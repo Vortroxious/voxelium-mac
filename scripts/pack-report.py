@@ -26,11 +26,13 @@ MESSAGE = re.compile(r'<!\[CDATA\[(.*?)(\]\]>|$)')
 STATS = re.compile(r'\[VXGL\] (\d\d):(\d\d):(\d\d) frames: (\d+) in ([\d.]+) s, ([\d.]+) fps, mean ([\d.]+) ms, '
                    r'slowest ([\d.]+) ms, footprint (-?[\d.]+) MB')
 INTERESTING_WARN = re.compile(r'shader|program|compil|glsl|pipeline|iris', re.I)
+KK_COMPILE = re.compile(r'compiled (\d+) in (\d+) ms \(slowest (\d+) ms\); from cache (\d+) in (\d+) ms .*?'
+                        r'Metal: (\d+) libraries (\d+) ms, (\d+) render pipelines (\d+) ms')
 
 
 def read_log(path):
     """(events, stats): events are (epoch s, level, message); stats are dicts."""
-    events, stats = [], []
+    events, stats, compiles = [], [], []
     stamp, level, in_event, in_throwable, mvk_detail = None, None, False, False, False
     day = None
     with open(path, errors='replace') as f:
@@ -68,13 +70,20 @@ def read_log(path):
                 # MoltenVK puts the reason on the next line.
                 mvk_detail = False
                 events.append((stamp or 0, 'STDERR-ERROR', '  ' + line.strip()))
+            elif line.startswith('[kk-compile]'):
+                # KosmicKrisp's running compile totals (Mesa patch 0010), at most every 2 s.
+                m = KK_COMPILE.search(line)
+                if m:
+                    compiles.append(dict(stamp=stamp or 0, n=int(m.group(1)), ms=int(m.group(2)),
+                                         cached_n=int(m.group(4)), cached_ms=int(m.group(5)),
+                                         metal_ms=int(m.group(7)) + int(m.group(9))))
             elif line.startswith('Failed to create MTLLibrary') or line.startswith('[kk-msl] begin'):
                 # KosmicKrisp's Metal compile errors (patch 0009 then prints the source as [kk-msl] lines).
                 events.append((stamp or 0, 'STDERR-ERROR', line.strip()))
             elif line.startswith('[VXGL]') or line.startswith('MESA:') or line.startswith('WARNING: Some incorrect'):
                 level_ = 'STDERR-ERROR' if 'error' in line.lower() else 'STDERR'
                 events.append((stamp or 0, level_, line.strip()))
-    return events, stats
+    return events, stats, compiles
 
 
 def read_memory(path):
@@ -96,7 +105,7 @@ def main():
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(2)
-    events, stats = read_log(sys.argv[1])
+    events, stats, compiles = read_log(sys.argv[1])
     memory = read_memory(sys.argv[2]) if len(sys.argv) > 2 else []
 
     renderer = next((t.split(': ', 1)[1] for _, _, t in events if t.startswith('OpenGL Renderer:')), None) \
@@ -142,6 +151,18 @@ def main():
         if stats or memory:
             print(f'   frames: {fps}' + (f', slowest {slowest:.0f} ms' if slowest is not None else ''))
             print(f'   peak footprint: {peak:.0f} MB' if peak is not None else '   peak footprint: -')
+        before = [c for c in compiles if c['stamp'] < p['start']]
+        # A totals line belongs to the pack loaded when it was printed: [start, next pack's start).
+        upto = [c for c in compiles if c['stamp'] < p['end'] or p is parts[-1]]
+        if upto and upto[-1] is not (before[-1] if before else None):
+            a = before[-1] if before else dict(n=0, ms=0, cached_n=0, cached_ms=0, metal_ms=0)
+            b = upto[-1]
+            n, ms = b['n'] - a['n'], b['ms'] - a['ms']
+            total = ms + b['cached_ms'] - a['cached_ms']
+            print(f"   shader compiles (KosmicKrisp): {n} in {ms / 1000:.1f} s"
+                  + (f" ({ms / n:.0f} ms each)" if n else '')
+                  + (f", {100 * (b['metal_ms'] - a['metal_ms']) / total:.0f}% of it in Metal" if total else '')
+                  + f"; {b['cached_n'] - a['cached_n']} from cache in {(b['cached_ms'] - a['cached_ms']) / 1000:.1f} s")
         print(f'   errors/shader warnings: {len(problems)}')
         for lvl, t in problems[:12]:
             print(f'     {lvl}: {t[:300]}')
