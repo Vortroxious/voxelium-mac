@@ -170,6 +170,7 @@ do {
             switch event {
             case .status(let s): print(s)
             case .installingJava(let pkg): print("installing \(pkg.vendor.rawValue) \(pkg.release)…")
+            case .progress: break
             }
         }
         print("Java \(prepared.java.javaVersion) at \(prepared.java.home.path); renderer: \(backend.displayName)")

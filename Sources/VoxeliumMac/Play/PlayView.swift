@@ -12,6 +12,10 @@ struct PlayView: View {
     @Binding var tab: AppTab
     @StateObject private var flow = LaunchFlow()
     @State private var counts: [String: VersionCounts] = [:]
+    @State private var backdrop: ScreenshotFinder.Found?
+    /// Goes up with each failed start, to shake the banner that says so.
+    @State private var failures = 0
+    @MotionEnabled private var motion
 
     struct VersionCounts: Equatable { var mods: Int?; var worlds: Int }
 
@@ -31,8 +35,9 @@ struct PlayView: View {
                             Spacer()
                             Button("+ Install") { vxWithAnimation(VX.Motion.page) { tab = .install } }.font(.subheadline.weight(.bold)).foregroundStyle(VX.primary).frame(minHeight: 44)
                         }
-                        ForEach(installed.filter { $0.id != last.id }) { v in
+                        ForEach(Array(installed.filter { $0.id != last.id }.enumerated()), id: \.element.id) { i, v in
                             InstalledVersionRow(version: v, counts: counts[v.id], flow: flow)
+                                .vxAppear(index: i, key: "play")
                         }
                     } else if model.paths != nil {
                         emptyState
@@ -42,6 +47,15 @@ struct PlayView: View {
                 }
                 .padding(.horizontal, VX.pageMargin).padding(.bottom, 16)
                 .frame(maxWidth: 720).frame(maxWidth: .infinity)
+                .background(alignment: .top) {
+                    // Scrolls a little slower than the page (parallax), when motion is on.
+                    let parallax = motion
+                    HeroBackdrop(picture: backdrop, paused: minecraft.gameActive)
+                        .frame(height: 440)
+                        .visualEffect { content, proxy in
+                            content.offset(y: parallax ? -min(0, proxy.frame(in: .scrollView).minY) * 0.4 : 0)
+                        }
+                }
             }
             .vxPage()
             .refreshable { model.refreshInstalled() }
@@ -49,6 +63,17 @@ struct PlayView: View {
         }
         .launchFlowDialogs(flow)
         .task(id: installed.map(\.id)) { counts = Self.count(installed, model: model) }
+        // The backdrop: looked for again when the versions change and after each game.
+        .task(id: BackdropKey(ids: installed.map(\.id), selected: last?.id, gameActive: minecraft.gameActive)) {
+            let first = last.flatMap { model.gameDirectory(for: $0.id) }
+            let others = installed.compactMap { model.gameDirectory(for: $0.id) }
+            backdrop = await Task.detached(priority: .utility) {
+                ScreenshotFinder.backdrop(preferring: first, others: others)
+            }.value
+        }
+        .onChange(of: minecraft.state) { _, state in
+            if case .finished(false, _) = state { failures += 1 }
+        }
     }
 
     private var accountPill: some View {
@@ -72,25 +97,38 @@ struct PlayView: View {
         .accessibilityLabel(microsoft.map { "Playing as \($0.username). Accounts" } ?? "Sign in with Microsoft. Accounts")
     }
 
-    @ViewBuilder private var banners: some View {
+    private struct BackdropKey: Hashable { let ids: [String]; let selected: String?; let gameActive: Bool }
+
+    /// The notices above the card. Each slides in from the top and fades; a failed start
+    /// shakes once.
+    private var banners: some View {
+        VStack(alignment: .leading, spacing: 14) { bannerList }
+            .vxAnimation(VX.Motion.content, value: minecraft.state)
+            .vxAnimation(VX.Motion.content, value: updates.banner?.version)
+    }
+
+    @ViewBuilder private var bannerList: some View {
         if let release = updates.banner {
             Banner(.info, "Voxelium \(release.version) is available",
                    message: "You have \(UpdateModel.currentVersion). Download the new version; your versions and worlds stay.") {
                 HStack(spacing: 16) {
                     Link("Open the release", destination: release.htmlUrl).font(.footnote.weight(.bold))
-                    Button("Not now") { updates.dismiss(release) }.font(.footnote)
+                    Button("Not now") { vxWithAnimation { updates.dismiss(release) } }.font(.footnote)
                 }
             }
+            .vxTransition(.move(edge: .top).combined(with: .opacity))
         }
         switch minecraft.state {
         case .idle:
             EmptyView()
         case .starting(let m):
-            Banner(.progress, m)
+            Banner(.progress, m).vxTransition(.move(edge: .top).combined(with: .opacity))
         case .running(let m):
-            Banner(.progress, m) { Button("Stop Minecraft") { minecraft.stop() }.font(.footnote.weight(.bold)) }
+            Banner(.progress, m).vxTransition(.move(edge: .top).combined(with: .opacity))
         case .finished(let ok, let m):
             Banner(ok ? .info : .error, ok ? "Minecraft exited" : "Minecraft did not start", message: m)
+                .vxShake(trigger: failures)
+                .vxTransition(.move(edge: .top).combined(with: .opacity))
         }
         if case .startup(let detail) = model.manifestProblem {
             Banner(.error, "Voxelium could not start", message: detail)
@@ -149,10 +187,7 @@ struct LastPlayedCard: View {
             }
             .padding(.top, 4).padding(.bottom, 8)
             HStack(spacing: 10) {
-                PlayControl(version: version, flow: flow) {
-                    SwiftUI.Label("Play", systemImage: "play.fill")
-                }
-                .buttonStyle(PrimaryButtonStyle())
+                LaunchButton(version: version, flow: flow)
                 NavigationLink(value: version) {
                     Image(systemName: "ellipsis").font(.title3.weight(.bold)).foregroundStyle(VX.onSecondaryContainer)
                         .frame(width: 52, height: 52)
@@ -164,8 +199,14 @@ struct LastPlayedCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(VX.highlight, in: RoundedRectangle(cornerRadius: VX.Radius.extraLarge))
+        .vxAnimation(VX.Motion.content, value: counts)
+        // Slightly see-through over the backdrop, on a blur so it stays easy to read.
+        .background {
+            RoundedRectangle(cornerRadius: VX.Radius.extraLarge).fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: VX.Radius.extraLarge).fill(VX.highlight.opacity(0.88))
+        }
         .overlay { RoundedRectangle(cornerRadius: VX.Radius.extraLarge).stroke(VX.highlightBorder, lineWidth: 1) }
+        .vxHover(cornerRadius: VX.Radius.extraLarge, lift: true)
     }
 }
 
@@ -190,12 +231,7 @@ struct InstalledVersionRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.vxPressable)
-            PlayControl(version: version, flow: flow) {
-                Image(systemName: "play.fill").font(.system(size: 17, weight: .bold)).foregroundStyle(VX.primary)
-                    .frame(width: 44, height: 44).background(VX.secondaryContainer, in: Circle())
-            }
-            .buttonStyle(.vxPressable)
-            .accessibilityLabel("Play \(version.title)")
+            RowLaunchButton(version: version, flow: flow)
         }
     }
 

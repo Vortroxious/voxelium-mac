@@ -17,6 +17,10 @@ final class MinecraftLauncher: ObservableObject {
     /// the game-ended sheet shows these lines).
     @Published private(set) var gameLines: [String] = []
     @Published private(set) var lastLogFile: URL?
+    /// The version being started or run (or that ran last), so its Play button shows the state.
+    @Published private(set) var activeVersion: String?
+    /// How far a countable start-up step is (0–1), when there is one; nil otherwise.
+    @Published private(set) var startProgress: Double?
     private var game: GameProcess?
     private let log = Logger.shared
 
@@ -31,6 +35,8 @@ final class MinecraftLauncher: ObservableObject {
                 backend: GLBackend = .appleGL) async {
         guard !gameActive else { return }
         gameLines = []
+        activeVersion = versionID
+        startProgress = nil
         guard accounts.account != nil else {
             state = .finished(ok: false, message: "Sign in with your Microsoft account in Accounts to play.")
             return
@@ -54,10 +60,15 @@ final class MinecraftLauncher: ObservableObject {
                 Task { @MainActor in
                     switch event {
                     case .status(let s): self.state = .starting(s)
-                    case .installingJava(let pkg): self.state = .starting("Downloading Java \(pkg.major) (\(pkg.vendor.rawValue))…")
+                    case .installingJava(let pkg):
+                        self.startProgress = nil
+                        self.state = .starting("Downloading Java \(pkg.major) (\(pkg.vendor.rawValue))…")
+                    case .progress(let done, let total):
+                        self.startProgress = total > 0 ? Double(done) / Double(total) : nil
                     }
                 }
             }
+            startProgress = nil
             state = .starting("Starting Minecraft \(versionID)…")
             let game = try launcher.start(prepared) { line in
                 Task { @MainActor in self.append(line) }

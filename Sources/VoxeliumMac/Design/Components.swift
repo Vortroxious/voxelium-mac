@@ -91,6 +91,7 @@ struct InfoChip: View {
     let text: String
     var body: some View {
         Text(text).font(.vxCaption).foregroundStyle(VX.onSecondaryContainer)
+            .contentTransition(.numericText())
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(VX.secondaryContainer, in: RoundedRectangle(cornerRadius: VX.Radius.small))
     }

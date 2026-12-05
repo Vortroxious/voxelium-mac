@@ -251,3 +251,15 @@ The Mac app moved almost nothing: the skeleton shimmer was its only animation (V
   - A 0.97 press scale on every former `.plain` button (`.vxPressable`).
   - The sidebar's selection is one shape that slides between entries (`matchedGeometryEffect`), and the chosen icon bounces once.
   - Pages cross-fade over 0.2 s, and so do accent colour changes.
+- **Step 2 (Play page):**
+  - *Backdrop.* `ScreenshotFinder` (LauncherCore, 4 tests) picks the backdrop in this order:
+    1. the newest `screenshots/*.png` of the last-played version;
+    2. the newest screenshot of any version;
+    3. the last-played version's world icon (`saves/<world>/icon.png`, written when a world is left);
+    4. any world icon.
+
+    `HeroBackdrop` blurs it once with Core Image (at most 1280 px wide; a 64 px world icon is first smoothed up to 512 px) and caches it. The page darkens into its own colour below it, and it scrolls a little slower than the page. The slow zoom (1.0 → 1.06 over 24 s and back) stops while the game starts or runs, when the window isn't in front, and when motion is off. Without a picture there is an accent gradient. The last-played card sits on a material, so it stays readable over the backdrop.
+  - *Idle CPU.* The zoom was first a SwiftUI `scaleEffect` animation, and the app used 12–15% CPU at idle redrawing the page every frame. As a Core Animation `transform.scale` animation on a plain layer, the window server runs it and the app sits at 0.0%: six samples of `top` over 12 s, the window in front, the zoom running (two screenshots 6 s apart differ).
+  - *Play buttons.* They change in place (`LaunchButton`, `RowLaunchButton`): Play → the step in a few words (Signing in…, Getting Java…, Setting up…, Starting…) → Stop Minecraft while it runs. The banner above keeps the full sentence. The icon pulses while starting, labels and icons cross-fade (`contentTransition`), and the round row buttons show a spinner, then a stop icon.
+  - *Progress fill.* `GameLauncher.Event.progress(completed:total:)` is new; Forge and NeoForge's first-launch set-up steps send it, and the big button fills from the left with a percentage. Nothing else at start-up can be counted (Java is one download with no progress callback, and Mojang's files were checked at install), so other steps shimmer instead. Not every step gets a bar, because there is nothing honest to fill it with.
+  - *Banners and chips.* Banners slide in from the top and fade, and a failed start shakes its banner once (or flashes red with motion off). The Stop button moved from the running banner onto the Play button. Chip numbers roll (`numericText`), and the other installed versions appear with the stagger.

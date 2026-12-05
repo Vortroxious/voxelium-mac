@@ -27,6 +27,9 @@ public struct GameLauncher: Sendable {
     public enum Event: Sendable {
         case status(String)
         case installingJava(JavaPackage)
+        /// A step that can be counted: `completed` of `total` done (the mod loader's
+        /// first-launch set-up). Steps without a count only send `status`.
+        case progress(completed: Int, total: Int)
     }
 
     /// The Java major to use for a version: the launcher's own runtime that
@@ -75,6 +78,7 @@ public struct GameLauncher: Sendable {
                 let log = paths.logsDir.appendingPathComponent("loader-setup-\(versionID).log")
                 try await ForgeProcessors.run(plan: loaderPlan, java: java, log: log) { i, n, name in
                     onEvent?(.status("Setting up the mod loader: step \(i) of \(n) (\(name))…"))
+                    onEvent?(.progress(completed: i - 1, total: n))
                 }
             }
             // FML's early loading window is a second GLFW window and context made on
