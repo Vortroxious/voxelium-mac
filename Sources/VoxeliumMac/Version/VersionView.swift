@@ -61,7 +61,7 @@ struct VersionView: View {
                     .padding(.horizontal, 18).frame(minHeight: 44)
                     .background(VX.primary, in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.vxPressable)
         }
     }
 

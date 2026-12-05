@@ -220,3 +220,34 @@
   - *Icon:* Voxelium for iOS's 1024 px artwork (`zalithios` a05b565, `App/Voxelium/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`, copied to `Resources/Icon/AppIcon-ios-1024.png`). iOS masks a full square itself; macOS shows the file as is, so `scripts/make-icon.swift` draws it into Apple's macOS grid: an 824 px rounded square (radius 185.4) on a 1024 px transparent canvas with a soft shadow, at 16–1024 px. `iconutil` makes `Resources/Icon/AppIcon.icns`. `build-app.sh` copies it and sets `CFBundleIconFile`, and `test-dmg.sh` checks for it.
   - *Renderer per version:* `LauncherSettings.versionRenderers` (version ID → backend) with `renderer(for:)` and `setRenderer(_:for:)`. Old settings files load with none. A backend from a newer build drops that entry only, and a damaged value leaves the other settings alone (tests: `aVersionCanHaveItsOwnRenderer`, `versionRenderersTolerateOldAndNewFiles`). A version's Settings tab has a Renderer section ("Use the default" plus the three backends). Play launches with `renderer(for:)`. The Play card shows that renderer, and other installed versions show theirs only when it's their own. Settings → Renderer lists the versions with their own renderer. Deleting a version drops its entry.
   - Tests: 149 LauncherCore tests pass, and the DMG (build 35) passes `test-dmg.sh` with the icon. Not yet looked at in the running app by the user.
+
+## 2026-12-05: UI motion and polish
+
+The Mac app moved almost nothing: the skeleton shimmer was its only animation (Voxelium for iOS 2.5 is the same), and pages, tabs, banners, sign-in steps and loaded rows swapped instantly. Nothing answered the pointer on hover. The user asked for polish and more motion adapted from other launchers, keeping the iOS look, subtle and quick, with a hero backdrop on Play made from the user's own latest screenshot.
+
+- **What other launchers do** (read in source: Modrinth App `apps/app-frontend`, X Minecraft Launcher `xmcl-keystone-ui`, GDLauncher Carbon `apps/desktop`; from notes and wikis: the official launcher, Lunar, CurseForge, Prism, ATLauncher).
+  - Most motion is short (0.16–0.3 s) and optional. The official launcher's animated page transitions and Play button are opt-in settings, off by default. Prism (Qt Widgets) and ATLauncher (Swing) hardly animate and are well liked.
+  - Patterns taken:
+    - one Play button that changes state in place (XMCL's launch button: Launch → Install NN% → Cancel → Kill; GDLauncher's tile);
+    - hover on cards with an accent edge and a lift (XMCL `common.css`, 0.3 s; Modrinth's instance card);
+    - a first-load stagger, 250 ms fade + 40 ms a row, first load only, off under Reduce Motion (GDLauncher `Library/constants.ts`);
+    - steps inside a modal that fade and resize, 200 ms (Modrinth `NewModal.vue`);
+    - toasts that slide up with a slight scale and a timer bar (Modrinth `NotificationToast.vue`);
+    - a very slow blurred backdrop that stops under Reduce Motion (XMCL `AppMoodBackground.vue`, 24 s drift);
+    - directional slides only between sibling views (GDLauncher `modeTransitions.css`, 250 ms).
+  - Not taken: animated 3D/seasonal key art (the official launcher, Lunar), anything looping besides the backdrop, and MeshGradient backdrops (macOS 15; the target is 14).
+- **`Design/Motion.swift`.** Every animation uses one of a few tokens:
+  - `hover`: `.snappy(0.18)`;
+  - `content`: `.smooth(0.25)`;
+  - `page`: `.smooth(0.2)`;
+  - `layout`: spring 0.45 / 0.85;
+  - `progress`: linear 0.25;
+  - `toast`: `.bouncy(0.35)`;
+  - `stagger(i)`: 40 ms × min(i, 10).
+- **Turning motion off.** Settings → Appearance → **Animations** (on by default; `UserDefaults` key `VoxeliumAnimations`) and the system's Reduce Motion both turn movement off: scale, slides, lift, shimmer, zoom. Colour and opacity changes then use a 0.15 s fade. Views read this with `@MotionEnabled`, and actions use `vxWithAnimation`.
+- **Step 1 (foundation):**
+  - Hover on `RowCard` (surface → surfaceHigh plus an accent edge), `ToggleChip`, the round play buttons, the account pill and the accent swatches (with a lift).
+  - Hover and a 0.98 press scale on `PrimaryButtonStyle` and `OutlineButtonStyle`. A disabled primary button is now dimmed by the style itself.
+  - A 0.97 press scale on every former `.plain` button (`.vxPressable`).
+  - The sidebar's selection is one shape that slides between entries (`matchedGeometryEffect`), and the chosen icon bounces once.
+  - Pages cross-fade over 0.2 s, and so do accent colour changes.

@@ -54,14 +54,19 @@ struct LoaderBadge: View {
 struct RowCard<Content: View>: View {
     var selected = false
     @ViewBuilder var content: () -> Content
+    @State private var hovering = false
     var body: some View {
         HStack(spacing: 10) { content() }
             .padding(.horizontal, 14).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? VX.primaryContainer : VX.surface, in: RoundedRectangle(cornerRadius: VX.Radius.medium))
+            .background(selected ? VX.primaryContainer : hovering ? VX.surfaceHigh : VX.surface,
+                        in: RoundedRectangle(cornerRadius: VX.Radius.medium))
             .overlay {
-                if selected { RoundedRectangle(cornerRadius: VX.Radius.medium).stroke(VX.primary.opacity(0.6), lineWidth: 1) }
+                RoundedRectangle(cornerRadius: VX.Radius.medium)
+                    .stroke(VX.primary.opacity(selected ? 0.6 : hovering ? 0.4 : 0), lineWidth: 1)
             }
+            .onHover { h in withAnimation(VX.Motion.hover) { hovering = h } }
+            .animation(VX.Motion.content, value: selected)
     }
 }
 
@@ -74,8 +79,9 @@ struct RoundPlayButton: View {
             Image(systemName: "play.fill").font(.system(size: 17, weight: .bold)).foregroundStyle(VX.primary)
                 .frame(width: 44, height: 44)
                 .background(VX.secondaryContainer, in: Circle())
+                .vxHover(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle(scale: 0.92))
         .accessibilityLabel(label)
     }
 }
@@ -102,8 +108,10 @@ struct ToggleChip: View {
                 .padding(.horizontal, 14).frame(minHeight: 36)
                 .background(selected ? VX.primaryContainer : .clear, in: Capsule())
                 .overlay { Capsule().stroke(selected ? VX.primary : VX.outline, lineWidth: 1) }
+                .vxHover(Capsule())
+                .animation(VX.Motion.content, value: selected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vxPressable)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -112,10 +120,26 @@ struct ToggleChip: View {
 struct PrimaryButtonStyle: ButtonStyle {
     var height: CGFloat = 52
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.headline.weight(.heavy)).foregroundStyle(VX.onPrimary)
-            .frame(maxWidth: .infinity, minHeight: height)
-            .background(VX.primary.opacity(configuration.isPressed ? 0.8 : 1), in: Capsule())
+        PrimaryBody(configuration: configuration, height: height)
+    }
+
+    private struct PrimaryBody: View {
+        let configuration: ButtonStyleConfiguration
+        let height: CGFloat
+        @Environment(\.isEnabled) private var enabled
+        @MotionEnabled private var motion
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .font(.headline.weight(.heavy)).foregroundStyle(VX.onPrimary)
+                .frame(maxWidth: .infinity, minHeight: height)
+                .background(VX.primary.opacity(configuration.isPressed ? 0.8 : 1), in: Capsule())
+                .overlay { Capsule().fill(Color.white.opacity(hovering && enabled ? 0.1 : 0)).allowsHitTesting(false) }
+                .opacity(enabled ? 1 : 0.5)
+                .scaleEffect(configuration.isPressed && motion ? 0.98 : 1)
+                .animation(VX.Motion.hover, value: configuration.isPressed)
+                .onHover { h in withAnimation(VX.Motion.hover) { hovering = h } }
+        }
     }
 }
 
@@ -124,11 +148,25 @@ struct OutlineButtonStyle: ButtonStyle {
     var tint: Color = VX.onSurface
     var height: CGFloat = 46
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.bold)).foregroundStyle(tint)
-            .padding(.horizontal, 16).frame(minHeight: height)
-            .background(configuration.isPressed ? VX.surfaceHigh : .clear, in: Capsule())
-            .overlay { Capsule().stroke(VX.outline, lineWidth: 1) }
+        OutlineBody(configuration: configuration, tint: tint, height: height)
+    }
+
+    private struct OutlineBody: View {
+        let configuration: ButtonStyleConfiguration
+        let tint: Color
+        let height: CGFloat
+        @MotionEnabled private var motion
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .font(.subheadline.weight(.bold)).foregroundStyle(tint)
+                .padding(.horizontal, 16).frame(minHeight: height)
+                .background(configuration.isPressed ? VX.surfaceHighest : hovering ? VX.surfaceHigh : .clear, in: Capsule())
+                .overlay { Capsule().stroke(hovering ? VX.primary.opacity(0.5) : VX.outline, lineWidth: 1) }
+                .scaleEffect(configuration.isPressed && motion ? 0.98 : 1)
+                .animation(VX.Motion.hover, value: configuration.isPressed)
+                .onHover { h in withAnimation(VX.Motion.hover) { hovering = h } }
+        }
     }
 }
 
@@ -315,10 +353,13 @@ struct PickRow: View {
                     if let summary { Text(summary).font(.vxCaption).foregroundStyle(selected ? VX.onPrimaryContainer : VX.onSurfaceVariant).lineLimit(2) }
                 }
                 Spacer()
-                if selected { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(VX.primary) }
+                if selected {
+                    Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(VX.primary)
+                        .vxTransition(.scale(scale: 0.5).combined(with: .opacity))
+                }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vxPressable)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

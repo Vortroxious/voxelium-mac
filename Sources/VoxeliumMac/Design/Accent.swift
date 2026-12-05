@@ -115,7 +115,7 @@ final class AppearanceModel: ObservableObject {
         guard new != accent else { return }
         UserDefaults.standard.set(new.id, forKey: Self.key)
         AccentStore.palette = AccentPalette(new)
-        accent = new
+        vxWithAnimation(VX.Motion.content) { accent = new }
         Logger.shared.info("appearance", "Accent colour: \(new.name)")
     }
 }

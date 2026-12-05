@@ -66,7 +66,7 @@ struct ModrinthBrowseView: View {
             Section {
                 ForEach(hits) { hit in
                     Button { selected = hit } label: { HitRow(hit: hit, installed: installed.contains(hit.projectId)) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.vxPressable)
                 }
                 if hits.count < total {
                     HStack {

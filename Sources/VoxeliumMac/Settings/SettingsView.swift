@@ -8,6 +8,7 @@ struct SettingsView: View {
     @EnvironmentObject var model: LauncherModel
     @EnvironmentObject var updates: UpdateModel
     @EnvironmentObject var appearance: AppearanceModel
+    @AppStorage(MotionStore.key) private var animations = true
 
     var body: some View {
         NavigationStack {
@@ -16,9 +17,9 @@ struct SettingsView: View {
                     PageHeader("Settings").padding(.bottom, 4)
                     link("Game", summary: gameSummary, systemImage: "slider.horizontal.3") { GameSettingsView() }
                     Button { appearance.showPicker = true } label: {
-                        row("Appearance", summary: "Accent colour: \(appearance.accent.name)", systemImage: "paintpalette.fill")
+                        row("Appearance", summary: "Accent colour: \(appearance.accent.name) · animations \(animations ? "on" : "off")", systemImage: "paintpalette.fill")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.vxPressable)
                     link("Renderer", summary: model.settings.glBackend.shortName, systemImage: "cpu") { RendererSettingsView() }
                     link("Diagnostics", summary: "Mac, Java runtimes and the data folder", systemImage: "stethoscope") { DiagnosticsView() }
                     link("Logs", summary: "What Voxelium and Minecraft wrote", systemImage: "doc.plaintext") { LogsView() }
@@ -45,7 +46,7 @@ struct SettingsView: View {
     private func link<Destination: View>(_ title: String, summary: String, systemImage: String,
                                          @ViewBuilder destination: @escaping () -> Destination) -> some View {
         NavigationLink(destination: destination) { row(title, summary: summary, systemImage: systemImage) }
-            .buttonStyle(.plain)
+            .buttonStyle(.vxPressable)
     }
 
     private func row(_ title: String, summary: String, systemImage: String) -> some View {

@@ -85,7 +85,7 @@ private struct AccountRow: View {
                 if selected { Image(systemName: "checkmark").font(.body.weight(.bold)).foregroundStyle(VX.primary) }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vxPressable)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

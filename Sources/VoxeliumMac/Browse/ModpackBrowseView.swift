@@ -40,7 +40,7 @@ struct ModpackBrowseView: View {
                 Section {
                     ForEach(hits) { hit in
                         Button { selected = hit } label: { HitRow(hit: hit, installed: false) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.vxPressable)
                     }
                     if hits.count < total {
                         HStack {

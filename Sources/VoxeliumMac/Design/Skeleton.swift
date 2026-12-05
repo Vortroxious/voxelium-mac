@@ -2,7 +2,8 @@
 import SwiftUI
 
 /// Loading placeholders shaped like the rows they stand in for, with a soft shimmer
-/// (still when Reduce Motion is on), instead of a spinner over an empty list.
+/// (still when motion is off: Settings → Appearance → Animations, or Reduce Motion), instead
+/// of a spinner over an empty list.
 struct SkeletonBlock: View {
     var width: CGFloat? = nil
     var height: CGFloat = 12
@@ -17,13 +18,13 @@ struct SkeletonBlock: View {
 
 /// Sweeps a highlight across the placeholders it is applied to.
 private struct Shimmer: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MotionEnabled private var motion
     @State private var phase: CGFloat = -1
 
     func body(content: Content) -> some View {
         content
             .overlay {
-                if !reduceMotion {
+                if motion {
                     GeometryReader { geo in
                         LinearGradient(colors: [.clear, Color.white.opacity(0.35), .clear],
                                        startPoint: .leading, endPoint: .trailing)
@@ -36,7 +37,7 @@ private struct Shimmer: ViewModifier {
                 }
             }
             .onAppear {
-                guard !reduceMotion else { return }
+                guard motion else { return }
                 withAnimation(.linear(duration: 1.3).repeatForever(autoreverses: false)) { phase = 1 }
             }
     }

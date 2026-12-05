@@ -58,7 +58,6 @@ struct InstallVersionSheet: View {
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!canInstall)
-                .opacity(canInstall ? 1 : 0.5)
             }
             .padding(20)
         }
@@ -100,7 +99,7 @@ struct InstallVersionSheet: View {
             .overlay { RoundedRectangle(cornerRadius: VX.Radius.medium).stroke(selected ? VX.primary : VX.outline, lineWidth: selected ? 2 : 1) }
             .opacity(available ? 1 : 0.55)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vxPressable)
         .disabled(!available)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

@@ -33,7 +33,7 @@ struct InstallView: View {
                         }
                         ForEach(versions) { entry in
                             Button { target = entry } label: { InstallRow(entry: entry) }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.vxPressable)
                         }
                     }
                 }

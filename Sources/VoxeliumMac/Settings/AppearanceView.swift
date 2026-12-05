@@ -1,11 +1,14 @@
 // From Voxelium for iOS (zalithios 218ba52, App/Voxelium/Settings/AppearanceView.swift), GPL-3.0; adapted for macOS.
 import SwiftUI
 
-/// Settings → Appearance: the accent colour, picked from 25 swatches with a live preview.
+/// Settings → Appearance: the accent colour, picked from 25 swatches with a live preview, and
+/// the Animations switch (Mac only).
 /// A sheet held by ContentView, so it stays open while the launcher redraws in the new colour.
 struct AppearanceSheet: View {
     @EnvironmentObject var appearance: AppearanceModel
     @Environment(\.dismiss) private var dismiss
+    @AppStorage(MotionStore.key) private var animations = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let columns = [GridItem(.adaptive(minimum: 64), spacing: 10)]
 
@@ -22,6 +25,12 @@ struct AppearanceSheet: View {
                     }
                     Text("Used for buttons, highlights and the tab bar. Light and dark mode each get a shade that stays easy to read.")
                         .font(.vxCaption).foregroundStyle(VX.onSurfaceVariant)
+                    SectionLabel("Motion").padding(.top, 6)
+                    SwitchSetting(title: "Animations",
+                                  summary: reduceMotion
+                                    ? "Reduce Motion is on in System Settings, so only fades are used."
+                                    : "Pages, hover, loading and the Play page backdrop move. Off leaves only short fades.",
+                                  isOn: $animations)
                 }
                 .padding(.horizontal, VX.pageMargin).padding(.vertical, 12)
                 .frame(maxWidth: 720).frame(maxWidth: .infinity)
@@ -89,6 +98,7 @@ private struct Swatch: View {
                     }
                 }
                 .frame(width: 44, height: 44)
+                .vxHover(Circle(), lift: true)
                 .padding(5)
                 Text(accent.name).font(.caption2.weight(selected ? .bold : .regular))
                     .foregroundStyle(selected ? VX.onSurface : VX.onSurfaceVariant)
@@ -96,7 +106,7 @@ private struct Swatch: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vxPressable)
         .accessibilityLabel(accent.name)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }

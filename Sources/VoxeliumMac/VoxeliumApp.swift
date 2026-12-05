@@ -76,24 +76,40 @@ enum AppTab: Hashable, CaseIterable {
     }
 }
 
-/// One sidebar entry: icon and title, on the accent's container colour when selected.
+/// One sidebar entry: icon and title, on the accent's container colour when selected. The
+/// selection is one shape that slides from entry to entry; the icon bounces when chosen.
 private struct SidebarItem: View {
     let tab: AppTab
     let selected: Bool
+    /// Goes up each time this entry is chosen (it drives the icon's bounce).
+    let chosenCount: Int
+    let selection: Namespace.ID
     let action: () -> Void
+    @MotionEnabled private var motion
+    @State private var hovering = false
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: tab.icon).font(.body.weight(.semibold)).frame(width: 22)
                     .foregroundStyle(selected ? VX.primary : VX.onSurfaceVariant)
+                    .symbolEffect(.bounce, options: .speed(1.4), value: motion ? chosenCount : 0)
                 Text(tab.title).font(.vxHeadline).foregroundStyle(selected ? VX.onPrimaryContainer : VX.onSurface)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 10).frame(minHeight: 36)
-            .background(selected ? VX.primaryContainer : .clear, in: RoundedRectangle(cornerRadius: VX.Radius.small))
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: VX.Radius.small).fill(VX.primaryContainer)
+                        .matchedGeometryEffect(id: "selection", in: selection)
+                } else if hovering {
+                    RoundedRectangle(cornerRadius: VX.Radius.small).fill(VX.surfaceHigh)
+                }
+            }
             .contentShape(Rectangle())
+            .onHover { h in withAnimation(VX.Motion.hover) { hovering = h } }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vxPressable)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -102,6 +118,9 @@ struct ContentView: View {
     @EnvironmentObject var minecraft: MinecraftLauncher
     @EnvironmentObject var appearance: AppearanceModel
     @State private var tab: AppTab = .play
+    /// How often each tab was chosen, for the sidebar icon's bounce.
+    @State private var chosen: [AppTab: Int] = [:]
+    @Namespace private var sidebarSelection
     /// Minecraft reached `.running` in this launch, so a failure after it is the game's own.
     @State private var gameWasRunning = false
     @State private var gameEnded: GameEnded?
@@ -114,7 +133,8 @@ struct ContentView: View {
             // would use the system accent colour instead of the chosen one).
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(AppTab.allCases, id: \.self) { t in
-                    SidebarItem(tab: t, selected: tab == t) { tab = t }
+                    SidebarItem(tab: t, selected: tab == t, chosenCount: chosen[t, default: 0],
+                                selection: sidebarSelection) { select(t) }
                 }
                 Spacer()
                 HStack(spacing: 8) {
@@ -126,12 +146,12 @@ struct ContentView: View {
             .padding(10)
             .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
         } detail: {
-            Group {
+            ZStack {
                 switch tab {
-                case .play: PlayView(tab: $tab)
-                case .install: InstallView()
-                case .accounts: AccountsView()
-                case .settings: SettingsView()
+                case .play: PlayView(tab: $tab).transition(.opacity)
+                case .install: InstallView().transition(.opacity)
+                case .accounts: AccountsView().transition(.opacity)
+                case .settings: SettingsView().transition(.opacity)
                 }
             }
             .vxPage()
@@ -139,8 +159,9 @@ struct ContentView: View {
         .tint(VX.primary)
         // iOS buttons without a style are plain tinted text; macOS draws push buttons.
         .buttonStyle(.borderless)
-        // A new accent colour redraws every page (the selected page stays).
+        // A new accent colour redraws every page (the selected page stays), fading across.
         .id(appearance.accent.id)
+        .transition(.opacity)
         .sheet(isPresented: $appearance.showPicker) { AppearanceSheet() }
         // A game that ran and then ended with an error gets the game-ended sheet; problems
         // before it starts are shown on Play.
@@ -154,9 +175,17 @@ struct ContentView: View {
             }
         }
         .sheet(item: $gameEnded) { GameEndedSheet(message: $0.message) }
+        .onChange(of: tab) { _, t in chosen[t, default: 0] += 1 }
         .onReceive(NotificationCenter.default.publisher(for: .voxeliumSelectTab)) { n in
-            if let t = n.object as? AppTab { tab = t }
+            if let t = n.object as? AppTab { select(t) }
         }
+    }
+
+    /// Changes page (sidebar, ⌘1–⌘4, links between pages): the page fades across and the
+    /// sidebar selection slides.
+    private func select(_ t: AppTab) {
+        guard t != tab else { return }
+        vxWithAnimation(VX.Motion.page) { tab = t }
     }
 }
 

@@ -114,7 +114,7 @@ struct ContentPane: View {
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(VX.surfaceHigh, in: RoundedRectangle(cornerRadius: VX.Radius.small + 2))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vxPressable)
     }
 
     @ViewBuilder private func row(_ item: ContentItem) -> some View {

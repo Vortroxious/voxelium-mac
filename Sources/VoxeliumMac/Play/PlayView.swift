@@ -29,7 +29,7 @@ struct PlayView: View {
                         HStack {
                             SectionLabel("Installed · \(installed.count)")
                             Spacer()
-                            Button("+ Install") { tab = .install }.font(.subheadline.weight(.bold)).foregroundStyle(VX.primary).frame(minHeight: 44)
+                            Button("+ Install") { vxWithAnimation(VX.Motion.page) { tab = .install } }.font(.subheadline.weight(.bold)).foregroundStyle(VX.primary).frame(minHeight: 44)
                         }
                         ForEach(installed.filter { $0.id != last.id }) { v in
                             InstalledVersionRow(version: v, counts: counts[v.id], flow: flow)
@@ -53,7 +53,7 @@ struct PlayView: View {
 
     private var accountPill: some View {
         let microsoft = accounts.account
-        return Button { tab = .accounts } label: {
+        return Button { vxWithAnimation(VX.Motion.page) { tab = .accounts } } label: {
             HStack(spacing: 8) {
                 Image(systemName: "person.fill").font(.subheadline).foregroundStyle(VX.onSecondaryContainer)
                     .frame(width: 30, height: 30).background(VX.secondaryContainer, in: RoundedRectangle(cornerRadius: 8))
@@ -66,8 +66,9 @@ struct PlayView: View {
             .padding(.leading, 5).padding(.trailing, 12).frame(minHeight: 44)
             .background(VX.surface, in: Capsule())
             .overlay { Capsule().stroke(VX.outline, lineWidth: 1) }
+            .vxHover(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.vxPressable)
         .accessibilityLabel(microsoft.map { "Playing as \($0.username). Accounts" } ?? "Sign in with Microsoft. Accounts")
     }
 
@@ -100,7 +101,7 @@ struct PlayView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Nothing installed yet").font(.vxTitle)
             Text("Pick a Minecraft version and a mod loader to get started.").font(.vxBody).foregroundStyle(VX.onSurfaceVariant)
-            Button("Install Minecraft") { tab = .install }.buttonStyle(PrimaryButtonStyle(height: 48)).padding(.top, 4)
+            Button("Install Minecraft") { vxWithAnimation(VX.Motion.page) { tab = .install } }.buttonStyle(PrimaryButtonStyle(height: 48)).padding(.top, 4)
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,7 +158,7 @@ struct LastPlayedCard: View {
                         .frame(width: 52, height: 52)
                         .overlay { Circle().stroke(VX.highlightBorder, lineWidth: 1) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.vxPressable)
                 .accessibilityLabel("Mods, worlds and settings of \(version.title)")
             }
         }
@@ -188,12 +189,12 @@ struct InstalledVersionRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.vxPressable)
             PlayControl(version: version, flow: flow) {
                 Image(systemName: "play.fill").font(.system(size: 17, weight: .bold)).foregroundStyle(VX.primary)
                     .frame(width: 44, height: 44).background(VX.secondaryContainer, in: Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.vxPressable)
             .accessibilityLabel("Play \(version.title)")
         }
     }

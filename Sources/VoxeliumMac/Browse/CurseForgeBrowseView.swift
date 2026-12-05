@@ -177,7 +177,7 @@ struct CurseForgeSearchView: View {
                                downloads: Int(mod.downloadCount), iconURL: mod.logo?.thumbnailUrl.flatMap(URL.init(string:)),
                                installed: installed.contains(mod.id))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.vxPressable)
                 }
                 if mods.count < total {
                     HStack {
