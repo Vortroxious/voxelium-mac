@@ -106,7 +106,8 @@ Voxelium for iOS 2.5 has dark slate surfaces with one accent colour, light and d
 | `Accounts/AccountsView` | Same | Microsoft only |
 | `Settings/{SettingsView,GameSettingsView,AppearanceView,LogsView}`, `AboutView` | Same | JIT and Diagnostics dropped; **Renderer** section added (backends, VXGL diagnostics) |
 | Game-ended sheet | Same, plus a crash viewer | Opens `crash-reports/` and `hs_err` |
-| `Design/Orientation.swift`, UIKit-only bits | Removed | Mac windows resize; menu-bar commands and keyboard shortcuts |
+| `Design/Orientation.swift`, UIKit-only bits | Removed | Mac windows resize; menu-bar commands and keyboard shortcuts. Pull to refresh is View → Refresh (⌘R); swipe to remove is a right-click menu |
+| Motion (iOS 2.5: the skeleton shimmer only) | **Mac only (2026-12-05):** `Design/Motion.swift`, `Design/Toast.swift`, `Play/HeroBackdrop.swift`, `Play/LaunchButton.swift` | Same layout, colours and wording, with motion added. Hover and press feedback, a sliding sidebar and tab selection, page cross-fades, staggered lists, fading icons, sliding banners, toasts. A Play button that shows the start-up steps and becomes Stop. A blurred backdrop from the user's own newest screenshot. Settings → Appearance → Animations and Reduce Motion turn the movement off. The iOS app could take `Motion.swift` as is later (not done; the iOS repo isn't touched from here) |
 
 M1's exit check includes screenshots side by side with the iOS app.
 

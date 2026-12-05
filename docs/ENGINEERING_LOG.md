@@ -288,3 +288,6 @@ The Mac app moved almost nothing: the skeleton shimmer was its only animation (V
   - *iOS-only and deprecated code.* Dropped `presentationDetents`, `presentationDragIndicator` and `submitLabel`. The one-parameter `onChange` (deprecated in macOS 14) is gone from the browse views.
   - *Colours and corners.* The browse and project views use Voxelium's colours instead of the system's green, red, orange and secondary. Corner radii come from `VX.Radius` instead of a literal 8.
   - *Warnings.* `Banner` has a button-less initialiser, which removes a compiler warning that will become an error in a later Swift language mode. The shake modifier is non-generic, which avoids a Sendable warning.
+- **Checks (2026-12-05):** 153 LauncherCore tests pass (149 plus 4 for `ScreenshotFinder`). DMG build 41 passes `test-dmg.sh`. Screenshots taken by a script show: Play with the backdrop and the material card, the Install list's stagger (frames 0.5–2 s in), Install with Animations off (complete, no stagger), Accounts with a toast, and Settings ("animations on").
+  - Idle CPU on Play with the zoom running: 0.0%.
+  - Not checked by hand: hover, and a real launch through the Play button's steps. Both need the user: a script can't move the pointer or press keys without Accessibility access.

@@ -52,6 +52,13 @@ Living list. Each entry says what fails, why, and what to do instead. Seeded on 
 - **Vanilla versions share one game folder** (as on iOS), so a world saved in a newer version also appears in older ones. Opening it there fails with "Failed to load level data" (seen: a 26.3 world in 1.21.11). Minecraft does not convert worlds to older versions. *Instead:* open worlds in the version that made them, or newer. A per-version folder option is to be decided.
 - **The game's own log is log4j XML.** The file in `logs/game-*.log` keeps it raw. The app and `vxl` show it as `[LEVEL] thread: message` lines.
 
+- **UI motion (2026-12-05).** Some of it is untested by hand:
+  - Hover can't be seen in screenshots taken by a script, and macOS doesn't let a script move the pointer or press keys without Accessibility access, which wasn't given.
+  - The Play button's steps and its progress fill need a real launch: only the Forge/NeoForge first-launch set-up can be counted, and other steps shimmer.
+  - The backdrop is the blurred world icon until there is a screenshot (F2 in the game).
+  - Not done: an animated `MeshGradient` backdrop (needs macOS 15; the app supports 14), and animated 3D or seasonal art like the official launcher's.
+- **Development builds and the Keychain.** Each rebuild is a new ad-hoc identity, so the signed-in copy asks again for its Keychain item; this is the item above. UI checks use a second copy with `VXL_ACCOUNT_SERVICE=io.github.voxelium.mac.test-empty`, which reads nothing.
+
 ## Minecraft and mods
 
 - **Sodium 0.9.3 and Iris 1.11.7 for 26.3 do not load together** (2026-12-04). Sodium 0.9.3 declares it breaks Iris 1.12.0 or earlier, and 1.11.7 is the newest Iris for 26.3 on Modrinth today, so Fabric stops at start-up ("Some of your mods are incompatible", exit 1). Picking the newest release of each mod is not enough. Working pair: Sodium 0.9.2 + Iris 1.11.6. Sodium 0.9.2 also works with Iris 1.11.7. Since 2026-12-04 the launcher reads every Fabric/Quilt mod's `depends` and `breaks` (with nested jars) before launch and lists what the loader will refuse, with Play anyway and Cancel; `vxl mod-check <id>` does the same. Forge and NeoForge mods are not checked (their own error screen names the mod), and Quilt version objects (`any`/`all`), `unless` and Java versions are skipped.
