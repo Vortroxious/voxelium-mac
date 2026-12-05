@@ -8,6 +8,9 @@ struct VersionView: View {
     let version: InstalledVersion
     @StateObject private var flow = LaunchFlow()
     @State private var tab: Tab = .content(.mods)
+    /// The tab before the last change, so the pane slides in from the side of the new tab.
+    @State private var forward = true
+    @Namespace private var chips
 
     enum Tab: Hashable {
         case content(ContentKind)
@@ -24,18 +27,26 @@ struct VersionView: View {
             header.padding(.horizontal, VX.pageMargin)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(tabs, id: \.self) { t in ToggleChip(title: title(t), selected: tab == t) { tab = t } }
+                    ForEach(tabs, id: \.self) { t in
+                        ToggleChip(title: title(t), selected: tab == t, namespace: chips) { select(t) }
+                    }
                 }
                 .padding(.horizontal, VX.pageMargin)
             }
-            Group {
-                switch tab {
-                case .content(let kind): ContentPane(version: version, kind: kind).id(kind)
-                case .worlds: WorldsPane(version: version)
-                case .settings: VersionSettingsPane(version: version)
+            ZStack {
+                Group {
+                    switch tab {
+                    case .content(let kind): ContentPane(version: version, kind: kind)
+                    case .worlds: WorldsPane(version: version)
+                    case .settings: VersionSettingsPane(version: version)
+                    }
                 }
+                .id(tab)
+                .vxTransition(.asymmetric(insertion: .push(from: forward ? .trailing : .leading),
+                                          removal: .push(from: forward ? .trailing : .leading)))
             }
             .frame(maxHeight: .infinity)
+            .clipped()
         }
         .padding(.top, 4)
         .vxPage()
@@ -63,6 +74,14 @@ struct VersionView: View {
             }
             .buttonStyle(.vxPressable)
         }
+    }
+
+    /// Changes tab: the chip's capsule slides, and the pane pushes in from the side of the
+    /// new tab (left or right of the old one).
+    private func select(_ t: Tab) {
+        guard t != tab else { return }
+        forward = (tabs.firstIndex(of: t) ?? 0) > (tabs.firstIndex(of: tab) ?? 0)
+        vxWithAnimation(VX.Motion.page) { tab = t }
     }
 
     private func title(_ t: Tab) -> String {
@@ -206,25 +225,64 @@ struct VersionRendererSection: View {
     }
 }
 
+/// A version's install or repair progress: the bar glides between updates, the counts roll,
+/// a finished install ticks with a bounce and a failure shakes.
 struct InstallRowStatus: View {
     @EnvironmentObject var model: LauncherModel
     let id: String
+    @MotionEnabled private var motion
+
     var body: some View {
-        switch model.installState[id] {
-        case .preparing:
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Preparing…").font(.vxCaption) }
-        case .downloading(let stage, let done, let total, let failed):
-            VStack(alignment: .leading, spacing: 3) {
-                ProgressView(value: Double(done), total: Double(max(total, 1))).tint(VX.primary)
-                Text("\(stage): \(done)/\(total)\(failed > 0 ? " · \(failed) failed" : "")").font(.vxCaption).foregroundStyle(VX.onSurfaceVariant)
-            }
-        case .finished(let ok, let failed):
-            Text(failed == 0 ? "All \(ok) files verified" : "\(failed) files failed — see Settings → Logs")
+        let state = model.installState[id]
+        Group {
+            switch state {
+            case .preparing:
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Preparing…").font(.vxCaption) }
+                    .transition(.opacity)
+            case .downloading(let stage, let done, let total, let failed):
+                VStack(alignment: .leading, spacing: 3) {
+                    ProgressView(value: Double(done), total: Double(max(total, 1))).tint(VX.primary)
+                        .animation(VX.Motion.progress, value: done)
+                    HStack(spacing: 0) {
+                        Text("\(stage): ")
+                        Text("\(done)").monospacedDigit().contentTransition(.numericText(value: Double(done)))
+                        Text("/\(total)").monospacedDigit()
+                        Text(" · \(Int(Double(done) / Double(max(total, 1)) * 100))%").monospacedDigit()
+                            .contentTransition(.numericText())
+                        if failed > 0 { Text(" · \(failed) failed").foregroundStyle(VX.error) }
+                    }
+                    .font(.vxCaption).foregroundStyle(VX.onSurfaceVariant)
+                    .animation(VX.Motion.progress, value: done)
+                }
+                .transition(.opacity)
+            case .finished(let ok, let failed):
+                HStack(spacing: 5) {
+                    Image(systemName: failed == 0 ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .symbolEffect(.bounce, value: motion ? ok : 0)
+                    Text(failed == 0 ? "All \(ok) files verified" : "\(failed) files failed — see Settings → Logs")
+                }
                 .font(.vxCaption).foregroundStyle(failed == 0 ? VX.primary : VX.error)
-        case .failed(let msg):
-            Text(msg).font(.vxCaption).foregroundStyle(VX.error)
-        case .idle, nil:
-            EmptyView()
+                .vxShake(trigger: failed)
+                .vxTransition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+            case .failed(let msg):
+                Text(msg).font(.vxCaption).foregroundStyle(VX.error)
+                    .vxShake(trigger: msg)
+                    .transition(.opacity)
+            case .idle, nil:
+                EmptyView()
+            }
+        }
+        .vxAnimation(VX.Motion.content, value: Self.phase(state))
+    }
+
+    /// Which kind of state it is (so changes between kinds animate, not every count).
+    private static func phase(_ s: LauncherModel.InstallState?) -> Int {
+        switch s {
+        case .preparing: 1
+        case .downloading: 2
+        case .finished: 3
+        case .failed: 4
+        case .idle, nil: 0
         }
     }
 }

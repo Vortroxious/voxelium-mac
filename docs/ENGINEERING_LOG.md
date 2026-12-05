@@ -263,3 +263,14 @@ The Mac app moved almost nothing: the skeleton shimmer was its only animation (V
   - *Play buttons.* They change in place (`LaunchButton`, `RowLaunchButton`): Play → the step in a few words (Signing in…, Getting Java…, Setting up…, Starting…) → Stop Minecraft while it runs. The banner above keeps the full sentence. The icon pulses while starting, labels and icons cross-fade (`contentTransition`), and the round row buttons show a spinner, then a stop icon.
   - *Progress fill.* `GameLauncher.Event.progress(completed:total:)` is new; Forge and NeoForge's first-launch set-up steps send it, and the big button fills from the left with a percentage. Nothing else at start-up can be counted (Java is one download with no progress callback, and Mojang's files were checked at install), so other steps shimmer instead. Not every step gets a bar, because there is nothing honest to fill it with.
   - *Banners and chips.* Banners slide in from the top and fade, and a failed start shakes its banner once (or flashes red with motion off). The Stop button moved from the running banner onto the Play button. Chip numbers roll (`numericText`), and the other installed versions appear with the stagger.
+- **Step 3 (lists, loading, the version page):**
+  - *Staggered rows.* Rows appear 40 ms apart, fading and rising 6 pt (`vxAppear`), on: the Install list (per Releases/Snapshots), mods, resource packs and shader packs, worlds, and the Modrinth, CurseForge and modpack results.
+    - Rows that scroll into view more than 0.6 s after their list first appeared just show.
+    - In search results, "Load more" staggers from its first new row (`PagedAppear`).
+    - A first try animated the whole Install list as the placeholders went. A screenshot 0.9 s in showed the rows briefly covering the Releases/Snapshots chips, so only the rows animate now.
+  - *Changes in lists.* Mods and packs switched on or off, removed, imported or updated, and worlds imported or deleted, animate in the list (item IDs stay stable across on/off). A switched-off item fades to 60%. Messages slide in.
+  - *Images.* Project icons fade in over 0.2 s onto a placeholder tile (`FadingIcon`).
+  - *Version page tabs.* One selected capsule slides between the chips (`matchedGeometryEffect`; also Releases/Snapshots on Install). The pane pushes in from the side of the new tab.
+  - *Install progress.* The bar glides between updates and the counts and percentage roll. A finished install shows a bouncing tick, and a failure shakes.
+  - *Colours.* The browse lists and the content rows use Voxelium's colours instead of the system's green, red, orange and secondary.
+  - *Development switch.* `VXL_UI_TAB=install|accounts|settings` opens the app on that page, for screenshots (macOS doesn't let a script press keys without Accessibility access).

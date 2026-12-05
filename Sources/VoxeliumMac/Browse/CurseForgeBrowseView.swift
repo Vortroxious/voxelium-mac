@@ -136,6 +136,8 @@ struct CurseForgeSearchView: View {
 
     @State private var query = ""
     @State private var sort: CurseForgeAPI.Sort = .popularity
+    /// Where each page of results starts, for the stagger.
+    @State private var paging = PagedAppear()
     @State private var mods: [CurseForgeAPI.Mod] = []
     @State private var total = 0
     @State private var loading = false
@@ -163,7 +165,7 @@ struct CurseForgeSearchView: View {
             }
             if let error {
                 Section {
-                    Text(error).foregroundStyle(.red)
+                    Text(error).foregroundStyle(VX.error)
                     Button("Try again") { Task { await search(reset: true) } }
                     if offerOwnKey {
                         Button("Use my own API key instead") { onKeyRejected() }
@@ -171,27 +173,31 @@ struct CurseForgeSearchView: View {
                 }
             }
             Section {
-                ForEach(mods) { mod in
+                ForEach(Array(mods.enumerated()), id: \.element.id) { i, mod in
                     Button { selected = mod } label: {
                         HitRow(title: mod.name, description: mod.summary, author: mod.authors?.first?.name,
                                downloads: Int(mod.downloadCount), iconURL: mod.logo?.thumbnailUrl.flatMap(URL.init(string:)),
                                installed: installed.contains(mod.id))
                     }
                     .buttonStyle(.vxPressable)
+                    .vxAppear(i, in: paging)
                 }
                 if mods.count < total {
                     HStack {
                         Spacer()
-                        if loading { ProgressView() } else { Button("Load more") { Task { await search(reset: false) } } }
+                        if loading {
+                            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Loading more…").font(.callout).foregroundStyle(VX.onSurfaceVariant) }
+                        } else { Button("Load more") { Task { await search(reset: false) } } }
                         Spacer()
                     }
                 } else if loading && mods.isEmpty {
-                    ForEach(0..<8, id: \.self) { ModrinthHitSkeleton(index: $0) }
+                    ForEach(0..<8, id: \.self) { ModrinthHitSkeleton(index: $0) }.transition(.opacity)
                 }
             } header: {
                 Text(total > 0 ? "\(total) on CurseForge for \(version.base)\(gameLoader.map { " · \($0.capitalized)" } ?? "")" : "CurseForge")
             }
         }
+        .animation(VX.Motion.content, value: mods.isEmpty)
         .searchable(text: $query, prompt: "Search CurseForge")
         .onSubmit(of: .search) { Task { await search(reset: true) } }
         .onChange(of: sort) { _ in Task { await search(reset: true) } }
@@ -218,6 +224,7 @@ struct CurseForgeSearchView: View {
             // CurseForge pages by index; it caps index + pageSize at 10,000.
             let page = try await api.search(query, kind: kind, gameVersion: version.base, gameLoader: gameLoader,
                                             sort: sort, index: reset ? 0 : mods.count)
+            if reset { paging.reset() } else { paging.append(at: mods.count) }
             mods = reset ? page.mods : mods + page.mods.filter { m in !mods.contains { $0.id == m.id } }
             total = min(page.totalCount, 10_000)
         } catch let e as CurseForgeError {

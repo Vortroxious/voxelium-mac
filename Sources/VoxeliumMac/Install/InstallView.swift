@@ -10,6 +10,7 @@ struct InstallView: View {
     @State private var snapshots = false
     @State private var target: VersionManifest.Entry?
     @State private var showModpacks = false
+    @Namespace private var chips
 
     var body: some View {
         NavigationStack {
@@ -23,17 +24,18 @@ struct InstallView: View {
                     }
                     search
                     HStack(spacing: 8) {
-                        ToggleChip(title: "Releases", selected: !snapshots) { snapshots = false }
-                        ToggleChip(title: "Snapshots", selected: snapshots) { snapshots = true }
+                        ToggleChip(title: "Releases", selected: !snapshots, namespace: chips) { vxWithAnimation(VX.Motion.page) { snapshots = false } }
+                        ToggleChip(title: "Snapshots", selected: snapshots, namespace: chips) { vxWithAnimation(VX.Motion.page) { snapshots = true } }
                     }
                     problem
                     LazyVStack(spacing: 6) {
                         if model.manifest == nil && model.manifestProblem == nil {
                             ForEach(0..<9, id: \.self) { VersionRowSkeleton(index: $0) }
                         }
-                        ForEach(versions) { entry in
+                        ForEach(Array(versions.enumerated()), id: \.element.id) { i, entry in
                             Button { target = entry } label: { InstallRow(entry: entry) }
                                 .buttonStyle(.vxPressable)
+                                .vxAppear(index: i, key: snapshots ? "install-snapshots" : "install-releases")
                         }
                     }
                 }

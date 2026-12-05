@@ -38,6 +38,7 @@ struct ContentPane: View {
             }
             if let message {
                 Text(message.text).font(.callout).foregroundStyle(message.isError ? VX.error : VX.primary).vxRow()
+                    .vxTransition(.vxRise(-6))
             }
             if kind == .shaderPacks, let iris, iris.exists {
                 Section {
@@ -75,7 +76,9 @@ struct ContentPane: View {
                     Text("No \(kind.title.lowercased()) yet. Browse Modrinth or CurseForge, or import .\(kind.fileExtension) files from Files.")
                         .foregroundStyle(VX.onSurfaceVariant).vxRow()
                 }
-                ForEach(items) { item in row(item).vxRow() }
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                    row(item).vxRow().vxAppear(index: i, key: "\(version.id)/\(kind.rawValue)")
+                }
                     .onDelete { offsets in pendingDelete = offsets.first.map { items[$0] } }
             } header: {
                 Text("\(kind.title) · \(items.filter(\.isEnabled).count) of \(items.count) on")
@@ -84,6 +87,7 @@ struct ContentPane: View {
             }
         }
         .vxList()
+        .animation(VX.Motion.content, value: message?.text)
         .navigationDestination(isPresented: $browsing) {
             ModrinthBrowseView(version: version, kind: kind) { reload() }
         }
@@ -100,7 +104,7 @@ struct ContentPane: View {
             Text("The file is deleted from this version's \(kind.folderName) folder.")
         }
         .onAppear {
-            reload()
+            reload(animated: false)
             Task { await checkUpdates() }
         }
     }
@@ -121,11 +125,12 @@ struct ContentPane: View {
         Toggle(isOn: Binding(get: { item.isEnabled }, set: { setEnabled(item, $0) })) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.name).font(.body.weight(.medium)).foregroundStyle(item.isEnabled ? VX.onSurface : VX.onSurfaceVariant)
+                    .contentTransition(.interpolate)
                 Text([item.version, ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file), item.isFolder ? "folder" : nil]
                         .compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(VX.onSurfaceVariant)
                 if let d = item.description, !d.isEmpty {
-                    Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(d).font(.caption).foregroundStyle(VX.onSurfaceVariant).lineLimit(2)
                 }
                 if let update = updates[item.url.path] {
                     if updating.contains(update.projectID) {
@@ -141,12 +146,14 @@ struct ContentPane: View {
                     }
                 }
                 if let w = ContentManager.compatibilityWarning(item, loader: loaderID) {
-                    Label(w, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    Label(w, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(VX.tertiary)
                 }
                 if let p = item.problem {
-                    Label(p, systemImage: "xmark.octagon").font(.caption).foregroundStyle(.red)
+                    Label(p, systemImage: "xmark.octagon").font(.caption).foregroundStyle(VX.error)
                 }
             }
+            // A switched-off item fades back.
+            .opacity(item.isEnabled ? 1 : 0.6)
         }
     }
 
@@ -219,9 +226,16 @@ struct ContentPane: View {
         await checkUpdates()
     }
 
-    private func reload() {
-        items = manager?.list(kind) ?? []
-        iris = model.gameDirectory(for: version.id).map(IrisSettings.init(gameDirectory:))
+    /// Reads the folder again; rows that came, went or changed animate (not on first show,
+    /// where the rows stagger in instead).
+    private func reload(animated: Bool = true) {
+        let new = manager?.list(kind) ?? []
+        let newIris = model.gameDirectory(for: version.id).map(IrisSettings.init(gameDirectory:))
+        if animated {
+            vxWithAnimation(VX.Motion.content) { items = new; iris = newIris }
+        } else {
+            items = new; iris = newIris
+        }
     }
 
     private func setShaders(_ on: Bool) {

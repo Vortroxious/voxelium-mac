@@ -117,7 +117,11 @@ private struct SidebarItem: View {
 struct ContentView: View {
     @EnvironmentObject var minecraft: MinecraftLauncher
     @EnvironmentObject var appearance: AppearanceModel
-    @State private var tab: AppTab = .play
+    /// The page to open on: Play, or (for checking the UI in development) the page named by
+    /// `VXL_UI_TAB` (play, install, accounts, settings).
+    @State private var tab: AppTab = AppTab.allCases.first {
+        $0.title.lowercased() == ProcessInfo.processInfo.environment["VXL_UI_TAB"]?.lowercased()
+    } ?? .play
     /// How often each tab was chosen, for the sidebar icon's bounce.
     @State private var chosen: [AppTab: Int] = [:]
     @Namespace private var sidebarSelection

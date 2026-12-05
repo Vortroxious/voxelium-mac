@@ -97,20 +97,34 @@ struct InfoChip: View {
     }
 }
 
-/// A filter or tab chip.
+/// A filter or tab chip. Chips of one row that share a `namespace` slide one selected
+/// capsule between them.
 struct ToggleChip: View {
     let title: String
     let selected: Bool
+    var namespace: Namespace.ID? = nil
     let action: () -> Void
+
+    init(title: String, selected: Bool, namespace: Namespace.ID? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.selected = selected
+        self.namespace = namespace
+        self.action = action
+    }
+
     var body: some View {
         Button(action: action) {
             Text(title).font(selected ? .vxLabel : .footnote.weight(.semibold))
                 .foregroundStyle(selected ? VX.onPrimaryContainer : VX.onSurfaceVariant)
                 .padding(.horizontal, 14).frame(minHeight: 36)
-                .background(selected ? VX.primaryContainer : .clear, in: Capsule())
-                .overlay { Capsule().stroke(selected ? VX.primary : VX.outline, lineWidth: 1) }
+                .background {
+                    Capsule().stroke(VX.outline, lineWidth: 1)
+                    if selected {
+                        let pill = Capsule().fill(VX.primaryContainer).overlay { Capsule().stroke(VX.primary, lineWidth: 1) }
+                        if let namespace { pill.matchedGeometryEffect(id: "chip", in: namespace) } else { pill }
+                    }
+                }
                 .vxHover(Capsule())
-                .animation(VX.Motion.content, value: selected)
         }
         .buttonStyle(.vxPressable)
         .accessibilityAddTraits(selected ? .isSelected : [])

@@ -11,6 +11,8 @@ struct ModrinthBrowseView: View {
     /// Called after something was installed, so the library can refresh.
     var onInstalled: () -> Void = {}
 
+    /// Where each page of results starts, for the stagger.
+    @State private var paging = PagedAppear()
     @State private var query = ""
     @State private var sort: ModrinthAPI.Sort = .relevance
     @State private var hits: [ModrinthAPI.SearchHit] = []
@@ -59,29 +61,33 @@ struct ModrinthBrowseView: View {
             }
             if let error {
                 Section {
-                    Text(error).foregroundStyle(.red)
+                    Text(error).foregroundStyle(VX.error)
                     Button("Try again") { Task { await search(reset: true) } }
                 }
             }
             Section {
-                ForEach(hits) { hit in
+                ForEach(Array(hits.enumerated()), id: \.element.id) { i, hit in
                     Button { selected = hit } label: { HitRow(hit: hit, installed: installed.contains(hit.projectId)) }
                         .buttonStyle(.vxPressable)
+                        .vxAppear(i, in: paging)
                 }
                 if hits.count < total {
                     HStack {
                         Spacer()
-                        if loading { ProgressView() } else { Button("Load more") { Task { await search(reset: false) } } }
+                        if loading {
+                            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Loading more…").font(.callout).foregroundStyle(VX.onSurfaceVariant) }
+                        } else { Button("Load more") { Task { await search(reset: false) } } }
                         Spacer()
                     }
                 } else if loading && hits.isEmpty {
-                    ForEach(0..<8, id: \.self) { ModrinthHitSkeleton(index: $0) }
+                    ForEach(0..<8, id: \.self) { ModrinthHitSkeleton(index: $0) }.transition(.opacity)
                 }
             } header: {
                 Text(total > 0 ? "\(total) on Modrinth for \(version.base)\(gameLoader.map { " · \($0.capitalized)" } ?? "")" : "Modrinth")
             }
         }
         .vxList()
+        .animation(VX.Motion.content, value: hits.isEmpty)
         .navigationTitle(kind.title)
         .searchable(text: $query, prompt: "Search Modrinth")
         .onSubmit(of: .search) { Task { await search(reset: true) } }
@@ -108,6 +114,7 @@ struct ModrinthBrowseView: View {
         do {
             let page = try await api.search(query, kind: kind, gameVersion: version.base, gameLoader: gameLoader,
                                             sort: sort, offset: reset ? 0 : hits.count)
+            if reset { paging.reset() } else { paging.append(at: hits.count) }
             hits = reset ? page.hits : hits + page.hits
             total = page.totalHits
         } catch {
@@ -142,25 +149,44 @@ struct HitRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            AsyncImage(url: iconURL) { image in
-                image.resizable().scaledToFit()
-            } placeholder: {
-                Image(systemName: "shippingbox").foregroundStyle(.secondary)
-            }
-            .frame(width: 44, height: 44)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            FadingIcon(url: iconURL, size: 44)
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text(title).font(.headline).lineLimit(1)
-                    if installed { Text("Installed").font(.caption2.bold()).foregroundStyle(.green) }
+                    if installed { Text("Installed").font(.caption2.bold()).foregroundStyle(VX.primary) }
                 }
-                Text(description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(description).font(.caption).foregroundStyle(VX.onSurfaceVariant).lineLimit(2)
                 Text([author.map { "by \($0)" }, "\(downloads.formatted(.number.notation(.compactName))) downloads"]
                         .compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(VX.onSurfaceVariant)
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// A project's icon from the web: a placeholder box, then the picture fading in (a picture
+/// already in the cache shows at once).
+struct FadingIcon: View {
+    let url: URL?
+    var size: CGFloat = 44
+
+    var body: some View {
+        AsyncImage(url: url, transaction: Transaction(animation: MotionStore.enabled ? .easeOut(duration: 0.2) : nil)) { phase in
+            switch phase {
+            case .success(let image):
+                image.resizable().scaledToFit().transition(.opacity)
+            case .empty, .failure:
+                Image(systemName: "shippingbox").foregroundStyle(VX.onSurfaceVariant)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(VX.surfaceHigh)
+                    .transition(.opacity)
+            @unknown default:
+                EmptyView()
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: VX.Radius.small))
     }
 }
 

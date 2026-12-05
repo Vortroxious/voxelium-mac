@@ -219,3 +219,30 @@ struct PressableStyle: ButtonStyle {
 extension ButtonStyle where Self == PressableStyle {
     static var vxPressable: PressableStyle { PressableStyle() }
 }
+
+/// Where each page of search results started, so a new search staggers in from the top and
+/// "Load more" staggers in from its first new row, while rows already shown stay put.
+struct PagedAppear {
+    private var search = UUID().uuidString
+    private var starts: [Int] = [0]
+
+    /// A new search: everything staggers in again.
+    mutating func reset() { search = UUID().uuidString; starts = [0] }
+
+    /// A page added after `count` rows.
+    mutating func append(at count: Int) { if starts.last != count { starts.append(count) } }
+
+    /// The stagger index and load key of row `i`.
+    func slot(_ i: Int) -> (index: Int, key: String) {
+        let start = starts.last { $0 <= i } ?? 0
+        return (i - start, "\(search)-\(start)")
+    }
+}
+
+extension View {
+    /// The stagger for row `i` of paged results.
+    func vxAppear(_ i: Int, in paging: PagedAppear) -> some View {
+        let slot = paging.slot(i)
+        return vxAppear(index: slot.index, key: slot.key)
+    }
+}

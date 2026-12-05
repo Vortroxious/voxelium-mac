@@ -35,16 +35,18 @@ struct WorldsPane: View {
             }
             if let working {
                 HStack(spacing: 8) { ProgressView(); Text(working).font(.callout) }.vxRow()
+                    .vxTransition(.vxRise(-6))
             }
             if let message {
                 Text(message.text).font(.callout).foregroundStyle(message.isError ? VX.error : VX.primary).vxRow()
+                    .vxTransition(.vxRise(-6))
             }
             Section {
                 if worlds.isEmpty {
                     Text("No worlds yet. Import a world folder or .zip from Files, or create one in Minecraft.")
                         .foregroundStyle(VX.onSurfaceVariant).vxRow()
                 }
-                ForEach(worlds) { world in
+                ForEach(Array(worlds.enumerated()), id: \.element.id) { i, world in
                     HStack {
                         row(world)
                         Spacer()
@@ -52,6 +54,7 @@ struct WorldsPane: View {
                             .buttonStyle(.borderless).accessibilityLabel("Share \(world.name) as .zip")
                     }
                     .vxRow()
+                    .vxAppear(index: i, key: "\(version.id)/worlds")
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) { pendingDelete = world } label: { Label("Delete", systemImage: "trash") }
                     }
@@ -67,6 +70,8 @@ struct WorldsPane: View {
             }
         }
         .vxList()
+        .animation(VX.Motion.content, value: message?.text)
+        .animation(VX.Motion.content, value: working)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.folder, .zip], allowsMultipleSelection: true) { result in
             importWorlds(result)
         }
@@ -95,7 +100,8 @@ struct WorldsPane: View {
     }
 
     private func reload() {
-        worlds = manager?.list() ?? []
+        let new = manager?.list() ?? []
+        vxWithAnimation(VX.Motion.content) { worlds = new }
     }
 
     private func importWorlds(_ result: Result<[URL], Error>) {

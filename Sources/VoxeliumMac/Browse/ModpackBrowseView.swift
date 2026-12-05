@@ -9,6 +9,8 @@ struct ModpackBrowseView: View {
     @EnvironmentObject var model: LauncherModel
     @Environment(\.dismiss) private var dismiss
 
+    /// Where each page of results starts, for the stagger.
+    @State private var paging = PagedAppear()
     @State private var query = ""
     @State private var sort: ModrinthAPI.Sort = .relevance
     @State private var hits: [ModrinthAPI.SearchHit] = []
@@ -33,29 +35,33 @@ struct ModpackBrowseView: View {
                 }
                 if let error {
                     Section {
-                        Text(error).foregroundStyle(.red)
+                        Text(error).foregroundStyle(VX.error)
                         Button("Try again") { Task { await search(reset: true) } }
                     }
                 }
                 Section {
-                    ForEach(hits) { hit in
+                    ForEach(Array(hits.enumerated()), id: \.element.id) { i, hit in
                         Button { selected = hit } label: { HitRow(hit: hit, installed: false) }
                             .buttonStyle(.vxPressable)
+                            .vxAppear(i, in: paging)
                     }
                     if hits.count < total {
                         HStack {
                             Spacer()
-                            if loading { ProgressView() } else { Button("Load more") { Task { await search(reset: false) } } }
+                            if loading {
+                                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Loading more…").font(.callout).foregroundStyle(VX.onSurfaceVariant) }
+                            } else { Button("Load more") { Task { await search(reset: false) } } }
                             Spacer()
                         }
                     } else if loading && hits.isEmpty {
-                        ForEach(0..<8, id: \.self) { ModrinthHitSkeleton(index: $0) }
+                        ForEach(0..<8, id: \.self) { ModrinthHitSkeleton(index: $0) }.transition(.opacity)
                     }
                 } header: {
                     Text(total > 0 ? "\(total) modpacks on Modrinth" : "Modrinth modpacks")
                 }
             }
             .vxList()
+            .animation(VX.Motion.content, value: hits.isEmpty)
             .navigationTitle("Modpacks")
             .searchable(text: $query, prompt: "Search modpacks")
             .onSubmit(of: .search) { Task { await search(reset: true) } }
@@ -85,6 +91,7 @@ struct ModpackBrowseView: View {
         defer { loading = false }
         do {
             let page = try await api.searchModpacks(query, sort: sort, offset: reset ? 0 : hits.count)
+            if reset { paging.reset() } else { paging.append(at: hits.count) }
             hits = reset ? page.hits : hits + page.hits
             total = page.totalHits
         } catch {
@@ -186,7 +193,7 @@ struct ModpackDetailView: View {
                 if loading && versions.isEmpty {
                     ForEach(0..<2, id: \.self) { VersionRowSkeleton(index: $0) }
                 } else if let error {
-                    Text(error).foregroundStyle(.red)
+                    Text(error).foregroundStyle(VX.error)
                 } else if versions.isEmpty {
                     Text("No version of this modpack for a loader Voxelium runs.").foregroundStyle(.secondary)
                 } else {
