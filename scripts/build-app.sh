@@ -1,17 +1,32 @@
 #!/usr/bin/env bash
 # Builds Voxelium.app into build/app/ from the VoxeliumMac SwiftPM target.
 #   scripts/build-app.sh [debug|release]   (default: debug)
-# Ad-hoc signed; Developer ID signing and notarization come with M5.
+# Environment:
+#   VXL_APP_OUT        folder for Voxelium.app (default build/app; the folder's
+#                      old Voxelium.app is removed, so don't point it at a running copy)
+#   VXL_SIGN_IDENTITY  codesign identity, e.g. "Developer ID Application: Name (TEAMID)";
+#                      default "-" (ad hoc)
+# Everything is signed with the hardened runtime. The app needs no entitlements:
+# it loads no plug-in code itself, and the Java it starts (Temurin, Zulu) carries
+# its own (JIT, disable-library-validation) to load the layer.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 CONFIG="${1:-debug}"
 "$WS/scripts/swift.sh" build -c "$CONFIG" --product VoxeliumMac >&2
-APP="$BUILD/app/Voxelium.app"
+APP="${VXL_APP_OUT:-$BUILD/app}/Voxelium.app"
+IDENTITY="${VXL_SIGN_IDENTITY:--}"
 VERSION="0.1"
 BUILD_NUMBER="$(git -C "$WS" rev-list --count HEAD)"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$WS/.build/$CONFIG/VoxeliumMac" "$APP/Contents/MacOS/Voxelium"
+if [ "$CONFIG" = release ]; then
+  # Keep the symbols for crash reports in build/dsym, and ship the binary
+  # without its debug map (which names every object file under .build).
+  mkdir -p "$BUILD/dsym"
+  /usr/bin/dsymutil "$APP/Contents/MacOS/Voxelium" -o "$BUILD/dsym/Voxelium-$(git -C "$WS" rev-list --count HEAD).dSYM" 2>/dev/null
+  /usr/bin/strip -S "$APP/Contents/MacOS/Voxelium"
+fi
 cp "$WS/Resources/THIRD_PARTY_NOTICES.txt" "$WS/LICENSE" "$APP/Contents/Resources/"
 # The GL layer (backend B), when Mesa is built: patched GLFW + Mesa, signed already.
 if [ -f "$BUILD/mesa/kosmickrisp/libEGL_mesa.dylib" ]; then
@@ -43,5 +58,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-/usr/bin/codesign --force --sign - "$APP" >/dev/null
+# Inside out: the layer's libraries, then the app. A real identity also gets a
+# secure timestamp, which notarization requires.
+SIGN=(/usr/bin/codesign --force --options runtime --sign "$IDENTITY")
+[ "$IDENTITY" = "-" ] || SIGN+=(--timestamp)
+if [ -d "$APP/Contents/Frameworks/vxgl" ]; then
+  for lib in "$APP"/Contents/Frameworks/vxgl/*.dylib; do "${SIGN[@]}" "$lib" >/dev/null; done
+fi
+"${SIGN[@]}" "$APP" >/dev/null
 echo "$APP"

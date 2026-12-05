@@ -36,5 +36,7 @@ bash scripts/vxl.sh launch 26.3
 - `test-glfw.sh` and `test-sdl.sh` open a window through the patched GLFW and SDL3: stock, on the layer, and on the layer over MoltenVK when it is packaged (`test-layer.sh` likewise runs the conformance test on backend C); `test-lwjgl.sh` does the same through Minecraft 1.21.11's LWJGL (GLFW) and 26.3's (SDL3) (needs a JDK for `javac`).
 - `watch-game.sh` logs a running Minecraft's memory (footprint, resident, GPU) every 30 s to `build/logs/memory/` and prints whether it still grows after the first 5 minutes. Start it, then press Play.
 - `vxl.sh launch <id> --backend zink-kosmickrisp` launches on the GL layer from the command line (`zink-moltenvk` for backend C).
+- `build-dmg.sh` builds the release app (in `build/dmg/stage`, so a running `build/app` copy is left alone) and `build/dmg/Voxelium-<version>-<build>.dmg`, then runs `test-dmg.sh` on it. Everything is signed with the hardened runtime: ad hoc by default, with your Developer ID when `VXL_SIGN_IDENTITY` is set, and notarized and stapled when `VXL_NOTARY_PROFILE` names a `notarytool` keychain profile as well (see the script's header).
+- `test-dmg.sh [dmg] [--no-launch]` mounts a DMG and checks what a new Mac would see: signatures and the hardened runtime, that every linked library is in the bundle or in macOS, no keys or Mojang files, Gatekeeper's verdict, and that an installed copy starts with an empty data folder and no account.
 
 Not affiliated with Mojang or Microsoft. Game files are downloaded from Mojang and never redistributed.

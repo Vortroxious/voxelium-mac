@@ -60,6 +60,12 @@ Living list. Each entry says what fails, why, and what to do instead. Seeded on 
 
 - **Iris crashes when it refuses a pack, if menu blur is on (IrisShaders/Iris#2968, open).** On Apple GL (backend A), choosing a pack that requires GL 4.3+ features (Noble, the user's Singularity) makes Iris 1.10.8 open its "feature missing" screen, which draws the menu blur a second time in one frame; Minecraft 1.21.11 throws `IllegalStateException: Can only blur once per frame` and the game crashes ("Rendering screen"). Four crashes on 2026-12-04, all the same. Not the layer: Iris's own screen, reported upstream for Linux and Android too. *Instead:* set Options → Accessibility Settings → Menu Background Blur to 0 (`menuBackgroundBlurriness:0`) before trying such packs on A, or use backend B, where nothing is refused. Confirmed on 2026-12-04: with blur at 0, Iris refused Noble and Singularity on A without crashing.
 
+## The DMG (M5, 2026-12-05)
+- **Signed ad hoc until a Developer ID is installed.** `security find-identity -v -p codesigning` shows none on this Mac. Gatekeeper refuses an ad-hoc app downloaded onto another Mac; there the user has to allow it under System Settings → Privacy & Security ("Open Anyway"). With `VXL_SIGN_IDENTITY` and `VXL_NOTARY_PROFILE` set, `build-dmg.sh` signs with the Developer ID, notarizes and staples; that path is written but not yet run.
+- **Not yet installed on a clean Mac** (M5's exit check). `test-dmg.sh` gets close: it copies the app out of the mounted image and starts it with an empty data folder and a Keychain service that holds nothing, but on this Mac's macOS, Java runtimes and Gatekeeper settings.
+- **Apple Silicon only.** The app and Mesa are arm64 (only MoltenVK is universal); Intel comes after M5.
+- **No app icon yet.** The Dock shows the generic one.
+
 ## Workspace
 - **The project lives on an APFS disk image** on the exFAT SanDisk. It must be mounted before use:
   ```

@@ -32,7 +32,10 @@ final class AccountModel: ObservableObject {
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         clientID = (id?.isEmpty ?? true) ? nil : id
-        store = AccountStore(clientID: clientID)
+        // scripts/test-dmg.sh starts the app with a Keychain service that holds
+        // nothing, so a test run reads no account and macOS asks nothing.
+        let service = ProcessInfo.processInfo.environment["VXL_ACCOUNT_SERVICE"] ?? AccountStore.service
+        store = AccountStore(service: service, clientID: clientID)
         account = store.load()
     }
 
