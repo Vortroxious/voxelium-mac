@@ -13,14 +13,15 @@ run() {  # name, args...
   if "$BIN" "$@" > "$L/$name.log" 2>&1; then status=ok; else status=FAILED; failed=1; fi
   printf '%-28s %s  %s\n' "$name" "$status" "$(grep VXGL_CONFORMANCE "$L/$name.log" | tail -1)"
 }
-# Backend C: MoltenVK has no geometry shaders (geometryShader = 0), so that
-# scene may fail; any other failure fails the run.
+# Backend C: MoltenVK has no geometry shaders (geometryShader = 0), and float
+# atomic add on shared memory gives wrong sums there (KNOWN_ISSUES), so those
+# two scenes may fail; any other failure fails the run.
 run_mvk() {  # name, args...
   local name="$1"; shift
   "$BIN" "$@" > "$L/$name.log" 2>&1 || true
-  local other; other=$(grep -E '^SCENE +[a-z0-9_]+ +FAIL' "$L/$name.log" | awk '{print $2}' | grep -vx geometry_shader || true)
+  local other; other=$(grep -E '^SCENE +[a-z0-9_]+ +FAIL' "$L/$name.log" | awk '{print $2}' | grep -vx -e geometry_shader -e shared_float_atomic || true)
   if grep -q '^VXGL_CONFORMANCE' "$L/$name.log" && [ -z "$other" ]; then status=ok; else status=FAILED; failed=1; fi
-  printf '%-28s %s  %s\n' "$name" "$status" "$(grep VXGL_CONFORMANCE "$L/$name.log" | tail -1) (geometry_shader may fail)"
+  printf '%-28s %s  %s\n' "$name" "$status" "$(grep VXGL_CONFORMANCE "$L/$name.log" | tail -1) (geometry_shader and shared_float_atomic may fail)"
 }
 run native-gl41 --backend native ${FRAMES[@]+"${FRAMES[@]}"}
 run native-legacy --backend native --compat

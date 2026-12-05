@@ -516,6 +516,47 @@ static result scene_compute_ssbo(void) {
     return r;
 }
 
+// Float atomic add on shared memory (GL_NV_shader_atomic_float). On macOS 27
+// KosmicKrisp needs MSL 4.1 for it; Mesa patch 0011 compiles with 4.0 first
+// and falls back to 4.1, so this checks the fallback.
+static result scene_shared_float_atomic(void) {
+    NEED(43);
+    if (!has_ext("GL_NV_shader_atomic_float")) return say(SKIP, "no GL_NV_shader_atomic_float");
+    GLuint p = compute_program("#version 430 core\n#extension GL_NV_shader_atomic_float : require\n"
+                               "layout(local_size_x = 64) in;\n"
+                               "layout(std430, binding = 0) buffer Out { float v[]; };\n"
+                               "shared float sum;\n"
+                               "void main() {\n"
+                               "  if (gl_LocalInvocationIndex == 0u) sum = 0.0;\n"
+                               "  barrier();\n"
+                               "  atomicAdd(sum, 0.5);\n"
+                               "  barrier();\n"
+                               "  if (gl_LocalInvocationIndex == 0u) v[gl_WorkGroupID.x] = sum;\n"
+                               "}\n");
+    if (!p) return FAIL;
+    enum { G = 4 };
+    GLuint b;
+    glGenBuffers(1, &b);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, b);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, G * 4, NULL, GL_DYNAMIC_READ);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, b);
+    glUseProgram(p);
+    glDispatchCompute(G, 1, 1);
+    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
+    glFinish();
+    const float *v = glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, G * 4, GL_MAP_READ_BIT);
+    result r = say(PASS, "%d groups of 64 x atomicAdd(shared, 0.5) = 32.0", G);
+    if (!v) r = say(FAIL, "map failed 0x%x", glGetError());
+    else {
+        for (int i = 0; i < G; i++)
+            if (v[i] != 32.0f) { r = say(FAIL, "group %d: %g, expected 32", i, v[i]); break; }
+        glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+    }
+    glDeleteBuffers(1, &b);
+    glDeleteProgram(p);
+    return r;
+}
+
 static result scene_image_load_store(void) {
     NEED(43);
     GLuint p = compute_program("#version 430 core\nlayout(local_size_x = 8, local_size_y = 8) in;\n"
@@ -795,6 +836,7 @@ static const scene scenes[] = {
     {"int_attrib_float_source", scene_int_attrib_float_source},
     {"geometry_shader", scene_geometry_shader},
     {"compute_ssbo", scene_compute_ssbo},
+    {"shared_float_atomic", scene_shared_float_atomic},
     {"image_load_store", scene_image_load_store},
     {"multi_draw_indirect", scene_multi_draw_indirect},
     {"subgroup", scene_subgroup},

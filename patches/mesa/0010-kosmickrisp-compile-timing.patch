@@ -92,17 +92,28 @@
  /* Compiler */
  mtl_compiler *
  mtl_new_compiler(mtl_device *device)
-@@ -56,7 +110,9 @@
+@@ -56,7 +110,20 @@
        desc.options = opts;
  
        NSError *error;
 +      uint64_t start = mtl_stat_now();
        id<MTLLibrary> lib = [comp newLibraryWithDescriptor:desc error:&error];
 +      mtl_stat_add(MTL_STAT_LIBRARY, start);
++      /* VXGL_KK_COMPILE_LOG=1: one line per library, with its size and time. */
++      static int log_each = -1;
++      if (log_each < 0) {
++         const char *e = getenv("VXGL_KK_COMPILE_LOG");
++         log_each = e && *e && strcmp(e, "0");
++      }
++      if (log_each) {
++         const char *entry = strstr(src, "fragment ") ? "fragment" : strstr(src, "vertex ") ? "vertex" : "kernel";
++         fprintf(stderr, "[kk-compile] library %s, %zu bytes, %.1f ms, MSL %d.%d\n", entry, strlen(src),
++                 (mtl_stat_now() - start) / 1e6, ((int)msl_version >> 16), ((int)msl_version & 0xffff));
++      }
  
        if (lib == nil) {
           fprintf(stderr, "Failed to create MTLLibrary: %s\n", [error.localizedDescription UTF8String]);
-@@ -109,8 +165,10 @@
+@@ -109,8 +176,10 @@
        desc.maxTotalThreadsPerThreadgroup = max_total_threads_per_threadgroup;
  
        NSError *error;
@@ -113,7 +124,7 @@
  
        if (pipeline == nil) {
           fprintf(stderr, "Failed to create MTLComputePipelineState: %s\n", [error.localizedDescription UTF8String]);
-@@ -209,8 +267,10 @@
+@@ -209,8 +278,10 @@
        MTL4RenderPipelineDescriptor *desc = (MTL4RenderPipelineDescriptor *)descriptor;
  
        NSError *error = nil;

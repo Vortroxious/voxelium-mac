@@ -1,0 +1,45 @@
+--- a/src/kosmickrisp/bridge/mtl_compiler.m
++++ b/src/kosmickrisp/bridge/mtl_compiler.m
+@@ -109,9 +109,31 @@
+       desc.source = ns_src;
+       desc.options = opts;
+ 
+-      NSError *error;
++      NSError *error = nil;
+       uint64_t start = mtl_stat_now();
+-      id<MTLLibrary> lib = [comp newLibraryWithDescriptor:desc error:&error];
++      id<MTLLibrary> lib = nil;
++      enum mtl_language_version used = msl_version;
++      /* VXGL: on macOS 27, MSL 4.1 compiles the same source about 2.4 times
++       * slower than 4.0 (a 25 KB fragment shader: 120 ms against 49 ms).
++       * KosmicKrisp asks for 4.1 there only to offer threadgroup float atomic
++       * add, so try 4.0 first and use the requested version only when the
++       * source doesn't compile without it. VXGL_KK_MSL_4_1=1 keeps 4.1. */
++      static int keep_requested = -1;
++      if (keep_requested < 0) {
++         const char *e = getenv("VXGL_KK_MSL_4_1");
++         keep_requested = e && *e && strcmp(e, "0");
++      }
++      if (msl_version > MTL_LANGUAGE_VERSION_4_0 && !keep_requested) {
++         MTLCompileOptions *first = [[opts copy] autorelease];
++         first.languageVersion = (MTLLanguageVersion)MTL_LANGUAGE_VERSION_4_0;
++         desc.options = first;
++         lib = [comp newLibraryWithDescriptor:desc error:nil];
++         desc.options = opts;
++         if (lib != nil)
++            used = MTL_LANGUAGE_VERSION_4_0;
++      }
++      if (lib == nil)
++         lib = [comp newLibraryWithDescriptor:desc error:&error];
+       mtl_stat_add(MTL_STAT_LIBRARY, start);
+       /* VXGL_KK_COMPILE_LOG=1: one line per library, with its size and time. */
+       static int log_each = -1;
+@@ -122,7 +144,7 @@
+       if (log_each) {
+          const char *entry = strstr(src, "fragment ") ? "fragment" : strstr(src, "vertex ") ? "vertex" : "kernel";
+          fprintf(stderr, "[kk-compile] library %s, %zu bytes, %.1f ms, MSL %d.%d\n", entry, strlen(src),
+-                 (mtl_stat_now() - start) / 1e6, ((int)msl_version >> 16), ((int)msl_version & 0xffff));
++                 (mtl_stat_now() - start) / 1e6, ((int)used >> 16), ((int)used & 0xffff));
+       }
+ 
+       if (lib == nil) {
