@@ -1,0 +1,50 @@
+zink: on MoltenVK, do float atomic add/min/max with a compare-and-swap loop
+
+Zink lowers buffers and shared memory to uint arrays, and MoltenVK's SPIRV-Cross
+turns OpAtomicFAddEXT on such a pointer into an integer add of the float's bits:
+64 x atomicAdd(shared float, 0.5) gives -2 instead of 32. Lower those atomics to
+a load plus a cmpxchg loop (nir_lower_atomics) so the add happens as float math.
+
+diff --git a/src/gallium/drivers/zink/zink_compiler.c b/src/gallium/drivers/zink/zink_compiler.c
+--- a/src/gallium/drivers/zink/zink_compiler.c
++++ b/src/gallium/drivers/zink/zink_compiler.c
+@@ -2245,12 +2245,38 @@
+       break;
+    }
+    return false;
++}
++
++/* MoltenVK's SPIRV-Cross turns a float atomic add on Zink's uint-typed buffer and shared
++ * arrays into an integer add of the float's bits (64 x atomicAdd(shared float, 0.5) gives -2,
++ * not 32). Returns true for the atomics MoltenVK gets right, so the float ones are lowered
++ * to a load and a compare-and-swap loop that does the float math in the shader.
++ */
++static bool
++moltenvk_atomic_is_right(const nir_instr *instr, const void *data)
++{
++   nir_intrinsic_instr *intr = nir_instr_as_intrinsic((nir_instr *)instr);
++   if (intr->intrinsic != nir_intrinsic_ssbo_atomic &&
++       intr->intrinsic != nir_intrinsic_shared_atomic)
++      return true;
++   switch (nir_intrinsic_atomic_op(intr)) {
++   case nir_atomic_op_fadd:
++   case nir_atomic_op_fmin:
++   case nir_atomic_op_fmax:
++      return false;
++   default:
++      return true;
++   }
+ }
+ 
+ static bool
+ rewrite_bo_access(nir_shader *shader, struct zink_screen *screen)
+ {
+-   return nir_shader_instructions_pass(shader, rewrite_bo_access_instr, nir_metadata_control_flow, screen);
++   bool progress = false;
++   if (zink_driver_is_moltenvk(screen))
++      progress |= nir_lower_atomics(shader, moltenvk_atomic_is_right);
++   progress |= nir_shader_instructions_pass(shader, rewrite_bo_access_instr, nir_metadata_control_flow, screen);
++   return progress;
+ }
+ 
+ static nir_variable *

@@ -62,6 +62,8 @@ Apple M4, macOS 27.0, 2026-12-03. B = Mesa `d6cc2dc2e495` + patches/mesa, on Kos
 | multi_draw_indirect | SKIP (needs 4.3) | PASS | PASS | |  |
 | subgroup | SKIP (needs 4.3) | PASS (8 subgroups) | PASS (8 subgroups) | |  |
 | shared_memory | SKIP (needs 4.3) | PASS (32 KB max; 36 KB rejected) | PASS (32 KB max; 36 KB rejected) | |  |
+| shared_float_atomic (2026-12-05) | SKIP (needs 4.3) | PASS (falls back to MSL 4.1, patch 0011) | PASS with patch 0012 (2026-12-06; before it −2 where 32 is expected) | |  |
+| buffer_float_atomic (2026-12-06) | SKIP (needs 4.3) | PASS | PASS (with patch 0012) | |  |
 | frames | PASS: 600 at 1080p, 0.84 ms, 104.2 → 104.2 MB | PASS: 600 at 1080p, 1.18 ms, 291.5 → 291.8 MB | PASS: 300 at 1080p, 0.72 ms, 141.8 → 144.1 MB | |  |
 
 ## Window and LWJGL tests (M2)

@@ -299,3 +299,7 @@ The Mac app moved almost nothing: the skeleton shimmer was its only animation (V
   - *Saving.* The field shows a problem as you type and saves only valid text. Text that is somehow invalid gives no arguments at launch, so a typo never stops the game.
   - *Order.* The arguments go after Voxelium's memory and renderer options (so `-Xmx` there wins) and before Minecraft's.
   - `vxl launch` takes `--jvm "<options>"`. Deleting a version drops its entry. Tests: 4 new (`JVMArgumentsTests`), 157 in all.
+- **MoltenVK's float atomics (Mesa patch 0012).** On C, `shared_float_atomic` gave −2 where 32 is expected.
+  - *Cause.* MoltenVK's MSL for the program (`MVK_CONFIG_DEBUG=1`) showed `atomic_fetch_add_explicit((threadgroup atomic_uint*)…, as_type<uint>(as_type<float>(1056964608u)))`: an integer add of 0.5's bits. Zink lowers shared memory and buffers to `uint` arrays, so its `OpAtomicFAddEXT` has a float result but a pointer to a `uint`. SPIRV-Cross follows the pointer's type; KosmicKrisp follows the instruction's and gets it right.
+  - *Fix.* In Zink's `rewrite_bo_access`, on MoltenVK only, `nir_lower_atomics` turns float add, min and max on shared memory and buffers into a load and a compare-and-swap loop, so the float math happens in the shader.
+  - *Checks.* `shared_float_atomic` passes on C (32.0) and B. A new scene, `buffer_float_atomic` (1 + 256 × `atomicAdd(buffer float, 0.25)` = 65, and the next float left alone), passes on both. It wasn't run against the build without 0012. `test-layer.sh` now allows only `geometry_shader` to fail on C.

@@ -557,6 +557,44 @@ static result scene_shared_float_atomic(void) {
     return r;
 }
 
+// Float atomic add on a storage buffer (GL_NV_shader_atomic_float). On
+// MoltenVK these need Mesa patch 0012, like shared memory: Zink's buffers are uint
+// arrays and SPIRV-Cross would add the float's bits as an integer.
+static result scene_buffer_float_atomic(void) {
+    NEED(43);
+    if (!has_ext("GL_NV_shader_atomic_float")) return say(SKIP, "no GL_NV_shader_atomic_float");
+    GLuint p = compute_program("#version 430 core\n#extension GL_NV_shader_atomic_float : require\n"
+                               "layout(local_size_x = 64) in;\n"
+                               "layout(std430, binding = 0) buffer Out { float sum; float other; };\n"
+                               "void main() {\n"
+                               "  atomicAdd(sum, 0.25);\n"
+                               "}\n");
+    if (!p) return FAIL;
+    enum { G = 4 };
+    const float init[2] = {1.0f, 7.0f};
+    GLuint b;
+    glGenBuffers(1, &b);
+    glBindBuffer(GL_SHADER_STORAGE_BUFFER, b);
+    glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof init, init, GL_DYNAMIC_READ);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, b);
+    glUseProgram(p);
+    glDispatchCompute(G, 1, 1);
+    glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
+    glFinish();
+    const float *v = glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, sizeof init, GL_MAP_READ_BIT);
+    const float sum = 1.0f + G * 64 * 0.25f;
+    result r = say(PASS, "1 + %d x atomicAdd(buffer, 0.25) = %g", G * 64, sum);
+    if (!v) r = say(FAIL, "map failed 0x%x", glGetError());
+    else {
+        if (v[0] != sum) r = say(FAIL, "sum %g, expected %g", v[0], sum);
+        else if (v[1] != 7.0f) r = say(FAIL, "the next float changed to %g", v[1]);
+        glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
+    }
+    glDeleteBuffers(1, &b);
+    glDeleteProgram(p);
+    return r;
+}
+
 static result scene_image_load_store(void) {
     NEED(43);
     GLuint p = compute_program("#version 430 core\nlayout(local_size_x = 8, local_size_y = 8) in;\n"
@@ -837,6 +875,7 @@ static const scene scenes[] = {
     {"geometry_shader", scene_geometry_shader},
     {"compute_ssbo", scene_compute_ssbo},
     {"shared_float_atomic", scene_shared_float_atomic},
+    {"buffer_float_atomic", scene_buffer_float_atomic},
     {"image_load_store", scene_image_load_store},
     {"multi_draw_indirect", scene_multi_draw_indirect},
     {"subgroup", scene_subgroup},
