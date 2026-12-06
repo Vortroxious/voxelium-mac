@@ -22,10 +22,13 @@ public struct LauncherSettings: Codable, Sendable, Equatable {
     /// Renderers chosen for single versions (version ID → backend), set in a version's
     /// Settings tab. A version not listed uses `glBackend`.
     public var versionRenderers: [String: GLBackend]
+    /// Java arguments typed for single versions (version ID → text), set in a version's
+    /// Settings tab; see `JVMArguments`.
+    public var versionJVMArguments: [String: String]
 
     public static let renderScaleRange: ClosedRange<Double> = 0.25...1.0
 
-    public init(selectedVersion: String? = nil, playerName: String = "Player", maxMemoryMB: Int = 4096, showSnapshots: Bool = false, downloadConcurrency: Int = 8, renderScale: Double = 0.5, useMicrosoftAccount: Bool = true, largeInterface: Bool = true, glBackend: GLBackend = .appleGL, versionRenderers: [String: GLBackend] = [:]) {
+    public init(selectedVersion: String? = nil, playerName: String = "Player", maxMemoryMB: Int = 4096, showSnapshots: Bool = false, downloadConcurrency: Int = 8, renderScale: Double = 0.5, useMicrosoftAccount: Bool = true, largeInterface: Bool = true, glBackend: GLBackend = .appleGL, versionRenderers: [String: GLBackend] = [:], versionJVMArguments: [String: String] = [:]) {
         self.selectedVersion = selectedVersion
         self.playerName = playerName
         self.maxMemoryMB = maxMemoryMB
@@ -36,6 +39,7 @@ public struct LauncherSettings: Codable, Sendable, Equatable {
         self.largeInterface = largeInterface
         self.glBackend = glBackend
         self.versionRenderers = versionRenderers
+        self.versionJVMArguments = versionJVMArguments
     }
 
     /// The renderer a version starts with: its own choice, else the default.
@@ -65,6 +69,7 @@ public struct LauncherSettings: Codable, Sendable, Equatable {
         // Per entry: a backend this build doesn't know drops that entry only.
         let raw = (try? c.decodeIfPresent([String: String].self, forKey: .versionRenderers)) ?? nil
         versionRenderers = (raw ?? [:]).compactMapValues(GLBackend.init(rawValue:))
+        versionJVMArguments = ((try? c.decodeIfPresent([String: String].self, forKey: .versionJVMArguments)) ?? nil) ?? [:]
     }
 
     /// The render scale the game window really uses (mirrors `vxEffectiveRenderScale` in

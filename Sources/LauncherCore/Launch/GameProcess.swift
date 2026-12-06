@@ -31,7 +31,8 @@ public enum GameCommandBuilder {
     /// Builds the launch command for `plan` on `java`. `maxMemoryMB` becomes -Xmx
     /// (and a quarter of it -Xms). The GL backend adds its own JVM arguments and
     /// environment (`backendJVM`, `backendEnvironment`) and game arguments
-    /// (`backendGameArguments`); native Apple GL adds none.
+    /// (`backendGameArguments`); native Apple GL adds none. `userJVM` is the version's own
+    /// Java arguments: after Voxelium's (so `-Xmx` there wins) and before Minecraft's.
     public static func command(
         plan: LaunchPlan,
         java: JavaRuntime,
@@ -40,6 +41,7 @@ public enum GameCommandBuilder {
         backendJVM: [String] = [],
         backendEnvironment: [String: String] = [:],
         backendGameArguments: [String] = [],
+        userJVM: [String] = [],
         baseEnvironment: [String: String] = ProcessInfo.processInfo.environment
     ) throws -> GameCommand {
         guard plan.missingFiles.isEmpty else { throw GameCommandError.missingFiles(plan.missingFiles) }
@@ -55,7 +57,7 @@ public enum GameCommandBuilder {
         env.merge(backendEnvironment) { _, new in new }
         return GameCommand(
             executable: java.home.appendingPathComponent("bin/java"),
-            arguments: memory + backendJVM + plan.jvmArguments + [plan.mainClass] + plan.gameArguments + backendGameArguments,
+            arguments: memory + backendJVM + userJVM + plan.jvmArguments + [plan.mainClass] + plan.gameArguments + backendGameArguments,
             environment: env,
             workingDirectory: gameDirectory
         )

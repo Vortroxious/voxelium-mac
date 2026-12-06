@@ -291,3 +291,11 @@ The Mac app moved almost nothing: the skeleton shimmer was its only animation (V
 - **Checks (2026-12-05):** 153 LauncherCore tests pass (149 plus 4 for `ScreenshotFinder`). DMG build 41 passes `test-dmg.sh`. Screenshots taken by a script show: Play with the backdrop and the material card, the Install list's stagger (frames 0.5–2 s in), Install with Animations off (complete, no stagger), Accounts with a toast, and Settings ("animations on").
   - Idle CPU on Play with the zoom running: 0.0%.
   - Not checked by hand: hover, and a real launch through the Play button's steps. Both need the user: a script can't move the pointer or press keys without Accessibility access.
+
+## 2026-12-06: the things that didn't need the user
+
+- **Java arguments per version.** A version's Settings tab has a Java arguments field (`LauncherSettings.versionJVMArguments`, version ID → the text as typed).
+  - *Parsing* (`JVMArguments.parse`): words split like a shell's (quotes and backslashes). Every word must be an option, and options that change what Java runs (`-cp`, `-jar`, `--module-path`…) are refused, because Voxelium builds them.
+  - *Saving.* The field shows a problem as you type and saves only valid text. Text that is somehow invalid gives no arguments at launch, so a typo never stops the game.
+  - *Order.* The arguments go after Voxelium's memory and renderer options (so `-Xmx` there wins) and before Minecraft's.
+  - `vxl launch` takes `--jvm "<options>"`. Deleting a version drops its entry. Tests: 4 new (`JVMArgumentsTests`), 157 in all.

@@ -120,6 +120,7 @@ struct VersionSettingsPane: View {
                 }
             }
             VersionRendererSection(version: version)
+            VersionJavaArgumentsSection(version: version)
             Section {
                 SettingRow("Launch plan", summary: "Shows how Minecraft would start, without starting it.") {
                     Button("Prepare") { model.preparePlan(version.id) }
@@ -222,6 +223,52 @@ struct VersionRendererSection: View {
 
     private func available(_ b: GLBackend) -> Bool {
         !b.needsLayer || (layer?.supports(b) ?? false)
+    }
+}
+
+/// A version's own Java arguments: typed, checked as you type, saved when they're valid.
+struct VersionJavaArgumentsSection: View {
+    @EnvironmentObject var model: LauncherModel
+    let version: InstalledVersion
+    @State private var text = ""
+    @State private var loaded = false
+
+    private var problem: String? {
+        do { _ = try JVMArguments.parse(text); return nil } catch { return String(describing: error) }
+    }
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("For example -XX:+UseZGC", text: $text, axis: .vertical)
+                    .font(.callout.monospaced()).lineLimit(1...4).autocorrectionDisabled()
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .background(VX.background, in: RoundedRectangle(cornerRadius: VX.Radius.small + 2))
+                    .overlay { RoundedRectangle(cornerRadius: VX.Radius.small + 2).stroke(problem == nil ? VX.outline : VX.error, lineWidth: 1) }
+                    .accessibilityLabel("Java arguments")
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").font(.vxCaption).foregroundStyle(VX.error)
+                        .vxTransition(.vxRise(-4))
+                }
+            }
+            .vxAnimation(VX.Motion.content, value: problem)
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)).listRowBackground(Color.clear)
+        } header: {
+            Text("Java arguments")
+        } footer: {
+            Text("For this version only, from its next start. They come after Voxelium's own, so -Xmx here replaces the memory in Settings → Game. Leave empty for none.")
+        }
+        .onAppear {
+            guard !loaded else { return }
+            text = model.settings.jvmArgumentsText(for: version.id)
+            loaded = true
+        }
+        .onChange(of: text) { _, new in
+            // Saved only when valid, so a half-typed quote never reaches the game.
+            guard loaded, problem == nil, new != model.settings.jvmArgumentsText(for: version.id) else { return }
+            model.settings.setJVMArguments(new, for: version.id)
+        }
     }
 }
 

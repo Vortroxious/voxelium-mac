@@ -101,7 +101,7 @@ Voxelium for iOS 2.5 has dark slate surfaces with one accent colour, light and d
 | Tab bar: Play, Install, Accounts, Controls, Settings | Sidebar: Play, Install, Accounts, Settings (done, M1) | No Controls: keyboard and mouse. Drawn in the accent colours. Go ⌘1–⌘4 |
 | `Play/PlayView`, `LaunchFlow` | Same: last-played card, installed versions, launch (done, M1) | No JIT banner. A Stop button while the game runs. A renderer chip on the last-played card (M2) |
 | `Install/InstallView`, `InstallVersionSheet` | Same | Sheet becomes a window-modal sheet |
-| `Version/VersionView`, `ContentLibraryView`, `WorldsView` | Same: mods, resource packs, shader packs, worlds, per-version settings | Adds a renderer section per version (done 2026-12-05); JVM args per version still to do |
+| `Version/VersionView`, `ContentLibraryView`, `WorldsView` | Same: mods, resource packs, shader packs, worlds, per-version settings | Adds a renderer section and Java arguments per version (done 2026-12-05 and 2026-12-06) |
 | `ModrinthBrowseView`, `CurseForgeBrowseView`, `ModpackBrowseView` | Same | Wider grid on large windows |
 | `Accounts/AccountsView` | Same | Microsoft only |
 | `Settings/{SettingsView,GameSettingsView,AppearanceView,LogsView}`, `AboutView` | Same | JIT and Diagnostics dropped; **Renderer** section added (backends, VXGL diagnostics) |

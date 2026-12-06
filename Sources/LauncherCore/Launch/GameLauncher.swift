@@ -60,6 +60,7 @@ public struct GameLauncher: Sendable {
         resolution: (width: Int, height: Int)? = nil,
         installJava: Bool = true,
         setUpLoader: Bool = true,
+        extraJVM: [String] = [],
         onEvent: (@Sendable (Event) -> Void)? = nil
     ) async throws -> Prepared {
         let resolved = try VersionResolver(paths: paths).resolve(versionID)
@@ -88,7 +89,7 @@ public struct GameLauncher: Sendable {
         let command = try GameCommandBuilder.command(
             plan: plan, java: java, gameDirectory: gameDir, maxMemoryMB: maxMemoryMB,
             backendJVM: backendConfig.jvm, backendEnvironment: backendConfig.environment,
-            backendGameArguments: backend.gameArguments(for: resolved.info))
+            backendGameArguments: backend.gameArguments(for: resolved.info), userJVM: extraJVM)
         return Prepared(version: resolved, plan: plan, java: java, command: command,
                         secrets: [identity.accessToken])
     }

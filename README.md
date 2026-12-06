@@ -28,7 +28,7 @@ bash scripts/vxl.sh launch 26.3
 
 - `swift.sh test` runs the LauncherCore tests.
 - `run-app.sh` builds `build/app/Voxelium.app` and runs it with its data in `game/`.
-- `vxl.sh` is the command-line launcher. Its commands include `list-versions`, `install <id> [fabric|quilt|forge|neoforge] [--mirror DIR]`, `java`, `login`, `whoami`, `setup-loader <id>` (runs a Forge/NeoForge version's installer processors; `launch` also does it), `mod-add <id> <modrinth-project>…` and `launch <id> [--dry-run]`.
+- `vxl.sh` is the command-line launcher. Its commands include `list-versions`, `install <id> [fabric|quilt|forge|neoforge] [--mirror DIR]`, `java`, `login`, `whoami`, `setup-loader <id>` (runs a Forge/NeoForge version's installer processors; `launch` also does it), `mod-add <id> <modrinth-project>…` and `launch <id> [--dry-run] [--jvm "<java options>"]`.
 - `build-mesa.sh` and `test-layer.sh` build Mesa (Zink + KosmicKrisp) and run the GL conformance test.
 - `build-glfw.sh` builds the patched GLFW 3.5.1 (`patches/glfw/`); `package-layer.sh` puts it and Mesa together in `build/vxgl/`, which `build-app.sh` copies into the app.
 - `build-sdl3.sh` builds the patched SDL 3.4.22 (`patches/sdl3/`) for 26.x; `package-layer.sh` adds it to the layer too.

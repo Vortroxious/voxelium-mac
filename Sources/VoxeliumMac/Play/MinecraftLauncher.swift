@@ -55,7 +55,8 @@ final class MinecraftLauncher: ObservableObject {
         do {
             state = .starting("Preparing \(versionID)…")
             let prepared = try await launcher.prepare(
-                versionID: versionID, identity: identity, maxMemoryMB: settings.maxMemoryMB, backend: backend
+                versionID: versionID, identity: identity, maxMemoryMB: settings.maxMemoryMB, backend: backend,
+                extraJVM: settings.jvmArguments(for: versionID)
             ) { event in
                 Task { @MainActor in
                     switch event {

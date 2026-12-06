@@ -163,9 +163,11 @@ do {
             fail("unknown backend \(arg("--backend") ?? ""); one of \(GLBackend.allCases.map(\.rawValue).joined(separator: ", "))")
         }
         let size = arg("--width").flatMap(Int.init).flatMap { w in arg("--height").flatMap(Int.init).map { (w, $0) } }
+        let extraJVM: [String]
+        do { extraJVM = try JVMArguments.parse(arg("--jvm") ?? "") } catch { fail("--jvm: \(error)") }
         let prepared = try await launcher.prepare(
             versionID: id, identity: identity, maxMemoryMB: arg("--memory").flatMap(Int.init) ?? 4096, backend: backend, resolution: size,
-            installJava: !argv.contains("--dry-run"), setUpLoader: !argv.contains("--dry-run")
+            installJava: !argv.contains("--dry-run"), setUpLoader: !argv.contains("--dry-run"), extraJVM: extraJVM
         ) { event in
             switch event {
             case .status(let s): print(s)

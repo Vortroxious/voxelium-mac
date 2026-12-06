@@ -136,6 +136,7 @@ final class LauncherModel: ObservableObject {
             log.info("install", "Deleted version \(id)\(worlds > 0 ? " with its game folder (\(worlds) world\(worlds == 1 ? "" : "s"))" : "")")
             installState[id] = nil
             if settings.versionRenderers[id] != nil { settings.setRenderer(nil, for: id) }
+            if settings.versionJVMArguments[id] != nil { settings.setJVMArguments("", for: id) }
             refreshInstalled()
             return nil
         } catch {
