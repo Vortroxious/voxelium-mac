@@ -77,20 +77,29 @@ final class AccountModel: ObservableObject {
     private func liveCode() async throws -> String {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<String, Error>) in
             let session = ASWebAuthenticationSession(url: MicrosoftAuth.liveAuthorizeURL,
-                                                     callbackURLScheme: MicrosoftAuth.liveCallbackScheme) { url, error in
-                if let url {
-                    cont.resume(with: MicrosoftAuth.liveCode(from: url).mapError { $0 as Error })
-                } else if let e = error as? ASWebAuthenticationSessionError, e.code == .canceledLogin {
-                    cont.resume(throwing: CancellationError())
-                } else {
-                    cont.resume(throwing: error ?? AuthError.badResponse("Microsoft sign-in page"))
-                }
-            }
+                                                     callbackURLScheme: MicrosoftAuth.liveCallbackScheme,
+                                                     completionHandler: Self.liveCompletion(cont))
             session.presentationContextProvider = anchor
             session.prefersEphemeralWebBrowserSession = true
             webSession = session
             if !session.start() {
                 cont.resume(throwing: AuthError.badResponse("Microsoft sign-in page (could not open)"))
+            }
+        }
+    }
+
+    /// The web session's completion handler. AuthenticationServices calls it on a queue of
+    /// its own, so it must not belong to the main actor: written as a closure inside this
+    /// class it did, and the runtime reported "data race detected" at each sign-in. It only
+    /// resumes the continuation; the caller goes on on the main actor.
+    nonisolated private static func liveCompletion(_ cont: CheckedContinuation<String, Error>) -> @Sendable (URL?, Error?) -> Void {
+        { url, error in
+            if let url {
+                cont.resume(with: MicrosoftAuth.liveCode(from: url).mapError { $0 as Error })
+            } else if let e = error as? ASWebAuthenticationSessionError, e.code == .canceledLogin {
+                cont.resume(throwing: CancellationError())
+            } else {
+                cont.resume(throwing: error ?? AuthError.badResponse("Microsoft sign-in page"))
             }
         }
     }
