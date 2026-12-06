@@ -13,6 +13,8 @@
 #           kk_clc), which need LLVM
 #   mac     the Zink + EGL + KosmicKrisp build itself, without LLVM, then
 #           packaged into build/mesa/kosmickrisp/
+#   x86_64  Zink + EGL for Intel Macs (backend C, on MoltenVK; KosmicKrisp is
+#           Apple Silicon only), cross-compiled into build/mesa/zink-x86_64/
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 
@@ -123,6 +125,55 @@ stage_mac() {
   package "$b"
 }
 
+stage_x86_64() {
+  tool_env
+  export PKG_CONFIG_PATH="$WS/.cache/empty-pkgconfig"
+  export PKG_CONFIG_LIBDIR="$WS/.cache/empty-pkgconfig"
+  mkdir -p "$PKG_CONFIG_LIBDIR"
+  export CC=/usr/bin/clang CXX=/usr/bin/clang++ OBJC=/usr/bin/clang OBJCXX=/usr/bin/clang++
+  local b="$SRC/build-mac-x86_64" cross="$WS/.cache/meson-cross-x86_64.ini"
+  local a="'-arch', 'x86_64', '-mmacosx-version-min=14.0'"
+  cat > "$cross" <<CROSS
+[binaries]
+c = '/usr/bin/clang'
+cpp = '/usr/bin/clang++'
+objc = '/usr/bin/clang'
+objcpp = '/usr/bin/clang++'
+ar = '/usr/bin/ar'
+strip = '/usr/bin/strip'
+pkg-config = '$ENVDIR/bin/pkg-config'
+
+[built-in options]
+c_args = [$a]
+cpp_args = [$a]
+objc_args = [$a]
+objcpp_args = [$a]
+c_link_args = [$a]
+cpp_link_args = [$a]
+objc_link_args = [$a]
+objcpp_link_args = [$a]
+
+[host_machine]
+system = 'darwin'
+subsystem = 'macos'
+kernel = 'xnu'
+cpu_family = 'x86_64'
+cpu = 'x86_64'
+endian = 'little'
+CROSS
+  if [ ! -f "$b/build.ninja" ]; then
+    meson setup "$b" "$SRC" --cross-file "$cross" --prefix "$b/install" -Dbuildtype=release -Db_ndebug=true \
+      -Dplatforms= -Dgallium-drivers=zink -Dvulkan-drivers= \
+      -Dopengl=true -Dgles1=disabled -Dgles2=enabled -Degl=enabled -Dglx=disabled \
+      -Dllvm=disabled -Dzstd=disabled -Dexpat=disabled -Dxmlconfig=disabled \
+      -Dmesa-clc=auto -Dprecomp-compiler=auto \
+      -Dvalgrind=disabled -Dlibunwind=disabled -Dlmsensors=disabled \
+      -Dspirv-tools=disabled -Dbuild-tests=false -Dshader-cache=enabled
+  fi
+  ninja -C "$b"
+  OUT="$BUILD/mesa/zink-x86_64" SYMBOLS="$BUILD/mesa/symbols-x86_64" package "$b"
+}
+
 # Collect the libraries into $OUT with @rpath install names that find each other.
 # Apple's tools (conda's install_name_tool is cctools-port).
 install_name_tool() { /usr/bin/install_name_tool "$@"; }
@@ -136,11 +187,11 @@ package() {
   cp "$b/src/egl/libEGL.1.dylib" "$OUT/libEGL_mesa.dylib"
   cp "$b/src/gallium/targets/dri/$gallium" "$OUT/"
   cp "$b/src/mesa/glapi/darwin-libgl/libGL.1.dylib" "$OUT/libGL_mesa.dylib"
-  cp "$b/src/kosmickrisp/vulkan/libvulkan_kosmickrisp.dylib" "$OUT/"
+  [ -f "$b/src/kosmickrisp/vulkan/libvulkan_kosmickrisp.dylib" ] && cp "$b/src/kosmickrisp/vulkan/libvulkan_kosmickrisp.dylib" "$OUT/"
   install_name_tool -id @rpath/libGL_mesa.dylib "$OUT/libGL_mesa.dylib"
   install_name_tool -id @rpath/libEGL_mesa.dylib "$OUT/libEGL_mesa.dylib"
   install_name_tool -id "@rpath/$gallium" "$OUT/$gallium"
-  install_name_tool -id @rpath/libvulkan_kosmickrisp.dylib "$OUT/libvulkan_kosmickrisp.dylib"
+  [ -f "$OUT/libvulkan_kosmickrisp.dylib" ] && install_name_tool -id @rpath/libvulkan_kosmickrisp.dylib "$OUT/libvulkan_kosmickrisp.dylib"
   for f in "$OUT"/*.dylib; do
     # Replace build-tree rpaths with "next to me".
     otool -l "$f" | awk '/LC_RPATH/{r=1} r&&/ path /{print $2; r=0}' | while read -r rp; do
@@ -148,8 +199,9 @@ package() {
     done
     install_name_tool -add_rpath @loader_path "$f" 2>/dev/null || true
   done
-  mkdir -p "$BUILD/mesa/symbols"
-  cp "$OUT"/*.dylib "$BUILD/mesa/symbols/"
+  local syms="${SYMBOLS:-$BUILD/mesa/symbols}"
+  mkdir -p "$syms"
+  cp "$OUT"/*.dylib "$syms/"
   for f in "$OUT"/*.dylib; do
     strip -x "$f" 2>/dev/null || true
     codesign --force --sign - "$f" >/dev/null 2>&1
@@ -178,6 +230,7 @@ case "$STAGE" in
   fetch) stage_fetch ;;
   native) stage_fetch; stage_native ;;
   mac) stage_fetch; stage_mac ;;
+  x86_64) stage_fetch; stage_x86_64 ;;
   package) package "$SRC/build-mac" ;;
   all) stage_tools; stage_fetch; stage_native; stage_mac ;;
   *) echo "unknown stage $STAGE" >&2; exit 2 ;;

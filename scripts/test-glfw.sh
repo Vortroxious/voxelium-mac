@@ -9,14 +9,18 @@
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 
-GLFW="$BUILD/glfw"
-KK="$BUILD/mesa/kosmickrisp"
-[ -f "$GLFW/libglfw.dylib" ] || "$WS/scripts/build-glfw.sh"
+# ARCH=x86_64: the Intel builds, run under Rosetta (stock and vxgl-mvk only: KosmicKrisp
+# is Apple Silicon only). Logs and screenshots get a -x86_64 suffix.
+ARCH="${ARCH:-$(uname -m)}"
+SFX=""; RUN=(); [ "$ARCH" = "$(uname -m)" ] || { SFX="-$ARCH"; RUN=(arch "-$ARCH"); }
+GLFW="$BUILD/glfw$SFX"
+KK="$BUILD/mesa/kosmickrisp"; [ -z "$SFX" ] || KK="$BUILD/mesa/zink$SFX"
+[ -f "$GLFW/libglfw.dylib" ] || ARCH="$ARCH" "$WS/scripts/build-glfw.sh"
 [ -f "$KK/libEGL_mesa.dylib" ] || { echo "Mesa is not built (scripts/build-mesa.sh)" >&2; exit 1; }
 
-BIN="$BUILD/glfw-test/vxgl-glfw-test"
+BIN="$BUILD/glfw-test/vxgl-glfw-test$SFX"
 mkdir -p "$(dirname "$BIN")"
-/usr/bin/clang -x objective-c -O1 -g -Wall \
+/usr/bin/clang -arch "$ARCH" -x objective-c -O1 -g -Wall \
   -I"$THIRD_PARTY/glfw/src/include" -I"$THIRD_PARTY/glfw/src/deps" \
   "$WS/Layer/glfw-test/vxgl_glfw_test.m" -o "$BIN" \
   -L"$GLFW" -lglfw -Wl,-rpath,"$GLFW" -framework Cocoa
@@ -25,20 +29,20 @@ L="$LOGS/glfw"; mkdir -p "$L"
 HOLD=(); [ "${1:-}" = "--hold" ] && HOLD=(--hold "$2")
 failed=0
 run() {  # name, env assignments..., then the binary runs
-  local name="$1"; shift
-  if env "$@" "$BIN" ${HOLD[@]+"${HOLD[@]}"} > "$L/$name.log" 2>&1; then status=ok; else status=FAILED; failed=1; fi
+  local name="$1$SFX"; shift
+  if ${RUN[@]+"${RUN[@]}"} env "$@" "$BIN" ${HOLD[@]+"${HOLD[@]}"} > "$L/$name.log" 2>&1; then status=ok; else status=FAILED; failed=1; fi
   printf '%-9s %s  %s\n' "$name" "$status" "$(grep -E 'GL_RENDERER|uncapped|vsync:' "$L/$name.log" | tr '\n' ' ')"
 }
 mkdir -p "$BUILD/screenshots"
-run stock VXGL_EGL_LIBRARY= VXGL_TEST_SCREENSHOT="$BUILD/screenshots/glfw-stock.png"
-run vxgl \
+run stock VXGL_EGL_LIBRARY= VXGL_TEST_SCREENSHOT="$BUILD/screenshots/glfw-stock$SFX.png"
+[ -n "$SFX" ] || run vxgl \
   VXGL_EGL_LIBRARY="$KK/libEGL_mesa.dylib" \
   VXGL_GL_LIBRARY="$KK/libGL_mesa.dylib" \
   ZINK_VULKAN_LIBRARY="$KK/libvulkan_kosmickrisp.dylib" \
   MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink \
   MESA_GL_VERSION_OVERRIDE=4.6 MESA_GLSL_VERSION_OVERRIDE=460 \
   MESA_SHADER_CACHE_DIR="$WS/.cache/mesa-shader-cache/glfw-test" \
-  VXGL_TEST_SCREENSHOT="$BUILD/screenshots/glfw-vxgl.png"
+  VXGL_TEST_SCREENSHOT="$BUILD/screenshots/glfw-vxgl$SFX.png"
 MVK="$BUILD/moltenvk/libMoltenVK.dylib"
 if [ -f "$MVK" ]; then
   run vxgl-mvk \
@@ -48,13 +52,13 @@ if [ -f "$MVK" ]; then
     MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink \
     MESA_GL_VERSION_OVERRIDE=4.6 MESA_GLSL_VERSION_OVERRIDE=460 \
     MESA_SHADER_CACHE_DIR="$WS/.cache/mesa-shader-cache/glfw-test-mvk" \
-    VXGL_TEST_SCREENSHOT="$BUILD/screenshots/glfw-vxgl-mvk.png"
+    VXGL_TEST_SCREENSHOT="$BUILD/screenshots/glfw-vxgl-mvk$SFX.png"
 fi
 # With --hold each run leaves a screenshot of an orange frame: check its colours
 # (a red/blue swap in the presenter would show here and nowhere else).
 if [ ${#HOLD[@]} -gt 0 ]; then
   shots=()
-  for s in "$BUILD"/screenshots/glfw-stock.png "$BUILD"/screenshots/glfw-vxgl.png "$BUILD"/screenshots/glfw-vxgl-mvk.png; do
+  for s in "$BUILD/screenshots/glfw-stock$SFX.png" "$BUILD/screenshots/glfw-vxgl$SFX.png" "$BUILD/screenshots/glfw-vxgl-mvk$SFX.png"; do
     [ "$s" -nt "$BIN" ] && shots+=("$s")
   done
   python3 -I "$WS/scripts/check-screenshot.py" "${shots[@]}" || failed=1

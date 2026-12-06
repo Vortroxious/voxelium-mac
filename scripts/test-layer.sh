@@ -43,4 +43,17 @@ if [ -f "$VX/libMoltenVK.dylib" ] && [ -f "$VX/libEGL_mesa.dylib" ]; then
 else
   echo "zink-mvk: not packaged (scripts/fetch-moltenvk.sh, then scripts/package-layer.sh)"
 fi
+# The Intel layer under Rosetta, when built (scripts/build-mesa.sh x86_64, then
+# ARCH=x86_64 scripts/package-layer.sh): Apple GL and backend C as an x86_64 process.
+VX86="$BUILD/vxgl-x86_64"
+if [ -f "$VX86/libEGL_mesa.dylib" ] && [ -f "$VX86/libMoltenVK.dylib" ] && /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+  ARCH=x86_64 "$WS/scripts/build-conformance.sh" >/dev/null
+  NATIVE_BIN="$BIN"; BIN="/usr/bin/arch"
+  run rosetta-native-gl41 -x86_64 "$BUILD/conformance/vxgl-conformance-x86_64" --backend native
+  run_mvk rosetta-zink-mvk-override46 -x86_64 "$BUILD/conformance/vxgl-conformance-x86_64" --backend zink --lib "$VX86" --vulkan libMoltenVK.dylib --override 4.6 ${FRAMES[@]+"${FRAMES[@]}"}
+  run_mvk rosetta-zink-mvk-override46-compat -x86_64 "$BUILD/conformance/vxgl-conformance-x86_64" --backend zink --lib "$VX86" --vulkan libMoltenVK.dylib --override 4.6 --compat
+  BIN="$NATIVE_BIN"
+else
+  echo "rosetta: no Intel layer (scripts/build-mesa.sh x86_64, then ARCH=x86_64 scripts/package-layer.sh)"
+fi
 exit $failed

@@ -207,7 +207,7 @@ struct VersionRendererSection: View {
             }
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)).listRowBackground(Color.clear)
             ForEach(GLBackend.allCases, id: \.self) { b in
-                PickRow(title: b.displayName, summary: available(b) ? nil : "Not in this build of Voxelium.", selected: own == b) {
+                PickRow(title: b.displayName, summary: available(b) ? nil : (b == .zinkKosmicKrisp && !GLLayer.processIsAppleSilicon ? "Needs a Mac with Apple silicon." : "Not in this build of Voxelium."), selected: own == b) {
                     model.settings.setRenderer(b, for: version.id)
                 }
                 .disabled(!available(b))

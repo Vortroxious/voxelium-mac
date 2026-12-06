@@ -172,7 +172,7 @@ M1's exit check includes screenshots side by side with the iOS app: `docs/screen
 | **M3** | Fabric/Quilt/NeoForge install; Sodium + Iris on backend B; backend C (MoltenVK) built | Sodium + Iris on 1.21.11 and 26.3 render with no shader pack, on B; C launches |
 | **M4** | Shader packs; per-pack table | Complementary Reimagined, BSL, Sildur's Vibrant and MakeUp Ultra Fast recorded in COMPATIBILITY.md on A/B/(C/D); compute packs (Mellow, Noble, Photon) tried; fixes or honest "won't work" entries |
 | **M5** | Performance pass (Metal frame capture, shader cache, async compile, frame pacing); Developer ID signing, hardened runtime, notarization, DMG | Signed, notarized DMG installs on a clean Mac. FPS table for each pack and backend. |
-| Intel | After M3: x64 builds, backends A, C and D | Vanilla and Iris on an Intel Mac, if the user has one to test |
+| Intel | After M3: x64 builds, backends A, C and D. **2026-12-06:** universal app and DMG; the x86_64 layer (Zink on MoltenVK) passes the conformance and window tests under Rosetta | Vanilla and Iris on an Intel Mac, if the user has one to test (a game under Rosetta first) |
 
 ## 7. Testing
 

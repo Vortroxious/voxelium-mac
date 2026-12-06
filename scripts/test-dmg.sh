@@ -72,6 +72,19 @@ done
 paths="$(for f in "${MACHO[@]}"; do /usr/bin/otool -l "$f" | awk '/LC_RPATH/{getline; getline; print $2}'; done | grep -E '^/(Volumes|Users|opt|usr/local)' || true)"
 [ -z "$paths" ] && ok "no rpaths into this Mac's folders" || fail "rpaths: $(echo $paths)"
 
+# Architectures: a universal app has both slices everywhere, KosmicKrisp apart (arm64 only).
+APP_ARCHS="$(/usr/bin/lipo -archs "$APP/Contents/MacOS/Voxelium")"
+note "app architectures: $APP_ARCHS"
+if echo "$APP_ARCHS" | grep -qw x86_64 && echo "$APP_ARCHS" | grep -qw arm64; then
+  thin=()
+  for f in "$FRAMEWORKS"/*.dylib; do
+    [ "$(basename "$f")" = libvulkan_kosmickrisp.dylib ] && continue
+    a="$(/usr/bin/lipo -archs "$f")"
+    echo "$a" | grep -qw x86_64 && echo "$a" | grep -qw arm64 || thin+=("$(basename "$f") ($a)")
+  done
+  [ ${#thin[@]} -eq 0 ] && ok "universal: every library has arm64 and x86_64 (KosmicKrisp: arm64 only)" || fail "not universal: ${thin[*]}"
+fi
+
 # Content.
 found="$(find "$APP" \( -name '*.jar' -o -name '*.key' -o -name 'client.json' -o -name 'curseforge*' \) | sed "s|$APP/||")"
 [ -z "$found" ] && ok "no jars, keys or Mojang files" || fail "should not ship: $(echo $found)"
@@ -106,6 +119,16 @@ if [ "$LAUNCH" = 1 ]; then
   fi
   [ -d "$ROOT" ] && ok "it made its data folder" || note "no data folder yet"
   kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; PID=""
+  # The Intel slice, under Rosetta (what an Intel Mac runs, short of its own GPU).
+  if echo "$APP_ARCHS" | grep -qw x86_64 && [ "$(uname -m)" = arm64 ] && /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+    env -u VXGL_LAYER_DIR VXL_ROOT="$ROOT-x86_64" VXL_ACCOUNT_SERVICE="io.github.voxelium.mac.test-empty" \
+      /usr/bin/arch -x86_64 "$WORK/Applications/Voxelium.app/Contents/MacOS/Voxelium" > "$WORK/app-x86_64.log" 2>&1 &
+    PID=$!
+    sleep 8
+    if kill -0 "$PID" 2>/dev/null; then ok "the x86_64 slice starts under Rosetta and keeps running (8 s)"
+    else wait "$PID" || true; fail "the x86_64 slice exited; see $WORK/app-x86_64.log"; fi
+    kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; PID=""
+  fi
 fi
 
 [ "$fails" -eq 0 ] && echo "DMG checks passed" || { echo "$fails DMG check(s) failed"; exit 1; }

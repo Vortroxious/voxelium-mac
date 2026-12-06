@@ -9,6 +9,8 @@
 #                       xcrun notarytool store-credentials <profile> --apple-id <id> --team-id <TEAMID>
 #                       When set (and the identity is a Developer ID), the DMG is
 #                       sent to Apple's notary service and the ticket is stapled.
+#   VXL_ARCHS           default "arm64 x86_64" (universal) once the Intel layer is built
+#                       (scripts/build-mesa.sh x86_64), else arm64 only.
 # The app is built in build/dmg/stage, never in build/app, so a running copy is
 # left alone.
 set -euo pipefail
@@ -25,7 +27,12 @@ fi
 
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
-APP="$(VXL_APP_OUT="$STAGE" VXL_SIGN_IDENTITY="$IDENTITY" "$WS/scripts/build-app.sh" release)"
+ARCHS="${VXL_ARCHS:-}"
+if [ -z "$ARCHS" ]; then
+  ARCHS="$(uname -m)"
+  [ -f "$BUILD/mesa/zink-x86_64/libEGL_mesa.dylib" ] && [ "$ARCHS" != x86_64 ] && ARCHS="$ARCHS x86_64"
+fi
+APP="$(VXL_APP_OUT="$STAGE" VXL_SIGN_IDENTITY="$IDENTITY" VXL_ARCHS="$ARCHS" "$WS/scripts/build-app.sh" release)"
 ln -s /Applications "$STAGE/Applications"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 BUILD_NUMBER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"

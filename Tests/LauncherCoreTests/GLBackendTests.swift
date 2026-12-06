@@ -3,7 +3,7 @@ import Testing
 @testable import LauncherCore
 
 @Suite struct GLBackendTests {
-    private func fakeLayer(_ dir: TempDir, files: [String] = GLLayer.files) throws -> URL {
+    private func fakeLayer(_ dir: TempDir, files: [String] = GLLayer.files + ["libvulkan_kosmickrisp.dylib"]) throws -> URL {
         let url = dir.url.appendingPathComponent("vxgl", isDirectory: true)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         for f in files { try Data().write(to: url.appendingPathComponent(f)) }
@@ -16,6 +16,18 @@ import Testing
         #expect(GLLayer(directory: full) != nil)
         let partial = try TempDir()
         #expect(GLLayer(directory: try fakeLayer(partial, files: ["libglfw.dylib", "libEGL_mesa.dylib"])) == nil)
+    }
+
+    @Test func anIntelLayerHasNoKosmicKrisp() throws {
+        let dir = try TempDir()
+        let layer = try #require(GLLayer(directory: try fakeLayer(dir, files: GLLayer.files + ["libMoltenVK.dylib"])))
+        #expect(layer.supports(.zinkMoltenVK, appleSilicon: false) && layer.supports(.appleGL, appleSilicon: false))
+        #expect(!layer.supports(.zinkKosmicKrisp, appleSilicon: true))
+        // A universal layer has it, but an x86_64 process (Intel, Rosetta) can't load it.
+        try Data().write(to: layer.directory.appendingPathComponent("libvulkan_kosmickrisp.dylib"))
+        #expect(layer.supports(.zinkKosmicKrisp, appleSilicon: true))
+        #expect(!layer.supports(.zinkKosmicKrisp, appleSilicon: false))
+        #expect(layer.supports(.zinkMoltenVK, appleSilicon: false))
     }
 
     @Test func layerFromEnvironmentFirst() throws {

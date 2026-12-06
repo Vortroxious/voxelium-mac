@@ -6,7 +6,7 @@ Living list. Each entry says what fails, why, and what to do instead. Seeded on 
 - **32 KB threadgroup memory on Apple GPUs.** Photon needs 36,860 bytes and fails on Macs and iPhones whatever the API. The conformance app confirms the 32 KB limit on backend B: a 36 KB program is rejected. Checked in the game on 2026-12-04: Photon v1.4 on B fails with `deferred4_a: error: Too much shared memory used (36860/32768)`, so the subgroup path doesn't save it; on A and C it stops earlier, at 16 texture samplers. *Instead:* use another pack.
 - **Apple OpenGL stops at 4.1.** There are no compute shaders, SSBOs or image load/store on backend A. *Instead:* backend B.
 - **ANGLE's Metal backend stops at OpenGL ES 3.0** (`kMaxSupportedGLVersion = 3.0` on `main`). Backend D therefore can't offer compute or geometry shaders. *Instead:* backend B.
-- **KosmicKrisp needs Apple Silicon and macOS 26+** (Metal 4). Intel Macs get backends A, C and D.
+- **KosmicKrisp needs Apple Silicon and macOS 26+** (Metal 4). Intel Macs get backends A, C and D. The Intel layer is Zink and EGL on MoltenVK (`scripts/build-mesa.sh x86_64`); in a universal app KosmicKrisp is arm64 only, and the app offers it only to an arm64 process.
 
 ## Backend C (Zink + MoltenVK 1.4.2), measured at M3 on 2026-12-03
 - **No geometry shaders.** MoltenVK reports `geometryShader=0`, so Zink caps `GL_MAX_GEOMETRY_OUTPUT_VERTICES` and the geometry-shader scene fails to compile. Packs with geometry programs (Camellia on Voxelium) fail on C. Everything else in the conformance app passes, including compute, SSBOs, image load/store, MDI, subgroups and 32 KB shared memory. *Instead:* backend B.
@@ -78,7 +78,7 @@ Living list. Each entry says what fails, why, and what to do instead. Seeded on 
 ## The DMG (M5, 2026-12-05)
 - **Signed ad hoc until a Developer ID is installed.** `security find-identity -v -p codesigning` shows none on this Mac. Gatekeeper refuses an ad-hoc app downloaded onto another Mac; there the user has to allow it under System Settings → Privacy & Security ("Open Anyway"). With `VXL_SIGN_IDENTITY` and `VXL_NOTARY_PROFILE` set, `build-dmg.sh` signs with the Developer ID, notarizes and staples; that path is written but not yet run.
 - **Not yet installed on a clean Mac** (M5's exit check). `test-dmg.sh` gets close: it copies the app out of the mounted image and starts it with an empty data folder and a Keychain service that holds nothing, but on this Mac's macOS, Java runtimes and Gatekeeper settings.
-- **Apple Silicon only.** The app and Mesa are arm64 (only MoltenVK is universal); Intel comes after M5.
+- **Intel: checked under Rosetta only (2026-12-06).** `build-dmg.sh` makes a universal app once the Intel layer is built. Under Rosetta on the M4, the x86_64 layer passes the same conformance scenes on C as arm64 (only `geometry_shader` fails), and the GLFW and SDL3 window tests pass on A and C. Rosetta still drives the M4's GPU, so this says nothing about Intel GPUs (Intel UHD/Iris, AMD Radeon) or their MoltenVK limits. A game under Rosetta needs x64 Java, which the x86_64 slice downloads itself. Not yet: a game played under Rosetta, and anything on a real Intel Mac.
 
 ## Workspace
 - **The project lives on an APFS disk image** on the exFAT SanDisk. It must be mounted before use:

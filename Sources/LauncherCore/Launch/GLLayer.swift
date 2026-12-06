@@ -8,7 +8,19 @@ import Foundation
 public struct GLLayer: Sendable, Equatable {
     public let directory: URL
 
-    public static let files = ["libglfw.dylib", "libSDL3.dylib", "libEGL_mesa.dylib", "libGL_mesa.dylib", "libvulkan_kosmickrisp.dylib"]
+    /// What every layer has. The Vulkan drivers are per backend (`supports`): an Intel build
+    /// has MoltenVK only, since KosmicKrisp needs Apple silicon.
+    public static let files = ["libglfw.dylib", "libSDL3.dylib", "libEGL_mesa.dylib", "libGL_mesa.dylib"]
+
+    /// Whether this process runs as arm64. Under Rosetta, or on an Intel Mac, it doesn't,
+    /// and the arm64-only KosmicKrisp can't load.
+    public static var processIsAppleSilicon: Bool {
+        #if arch(arm64)
+        true
+        #else
+        false
+        #endif
+    }
 
     /// nil unless every library of the layer is in `directory`.
     public init?(directory: URL, fileManager: FileManager = .default) {
@@ -30,9 +42,12 @@ public struct GLLayer: Sendable, Equatable {
 
     func path(_ file: String) -> String { directory.appendingPathComponent(file).path }
 
-    /// Whether this layer can run `backend`: MoltenVK (backend C) is optional.
-    public func supports(_ backend: GLBackend, fileManager: FileManager = .default) -> Bool {
+    /// Whether this layer can run `backend`: its Vulkan driver is there and, for KosmicKrisp
+    /// (backend B), the process is arm64.
+    public func supports(_ backend: GLBackend, fileManager: FileManager = .default,
+                         appleSilicon: Bool = GLLayer.processIsAppleSilicon) -> Bool {
         guard let driver = backend.vulkanDriver else { return true }
+        if backend == .zinkKosmicKrisp && !appleSilicon { return false }
         return fileManager.fileExists(atPath: path(driver))
     }
 }
@@ -44,8 +59,8 @@ public enum GLBackend: String, Sendable, CaseIterable, Codable {
     /// VXGL: OpenGL 4.6 from Mesa Zink on KosmicKrisp (Vulkan on Metal), in a window
     /// of the patched GLFW (up to 1.21.x) or SDL3 (26.x) (backend B).
     case zinkKosmicKrisp = "zink-kosmickrisp"
-    /// VXGL on MoltenVK instead of KosmicKrisp (backend C): the route for Intel Macs
-    /// and a cross-check. No geometry shaders (MoltenVK has none).
+    /// VXGL on MoltenVK instead of KosmicKrisp (backend C): the layer's route on Intel Macs
+    /// (and under Rosetta), and a cross-check. No geometry shaders (MoltenVK has none).
     case zinkMoltenVK = "zink-moltenvk"
 
     public var displayName: String {

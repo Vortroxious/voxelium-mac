@@ -16,9 +16,10 @@ SDL_V="3.4.22"
 SDL_SHA256="60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427"
 TARBALL="$WS/.cache/dl/SDL3-$SDL_V.tar.gz"
 SRC="$THIRD_PARTY/sdl3/src"
-OBJ="$WS/.cache/sdl3-build"
-OUT="$BUILD/sdl3"
 ARCH="${ARCH:-$(uname -m)}"
+# Another architecture (ARCH=x86_64 for Intel Macs) goes to its own folder.
+OBJ="$WS/.cache/sdl3-build"; OUT="$BUILD/sdl3"
+[ "$ARCH" = "$(uname -m)" ] || { OBJ="$OBJ-$ARCH"; OUT="$OUT-$ARCH"; }
 MIN_MACOS="14.0"
 CMAKE="$TOOLS/cmake/CMake.app/Contents/bin/cmake"
 [ -x "$CMAKE" ] || { echo "CMake missing at $CMAKE" >&2; exit 1; }

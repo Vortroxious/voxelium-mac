@@ -308,4 +308,21 @@ The Mac app moved almost nothing: the skeleton shimmer was its only animation (V
   - *Mac.* `scripts/side-by-side.sh` opens the app on each page with an empty data folder, an empty Keychain service and the default accent. The accent is passed as `-VoxeliumAccent voxelium`, so the saved one (white on this Mac) isn't changed. The script captures each window and composes it with the iOS picture.
   - *What matches.* Titles, section names, wording, card and button styles, chips, colours and the order of the pages.
   - *What differs on purpose.* A sidebar instead of the tab bar, and no Controls page (touch controls). No JIT banner or JIT settings. A Renderer row in Settings. No offline profile: Microsoft sign-in only, a rule of this project. The Keychain wording says Mac. Also differing: the search field's blue focus ring (the Mac's own, when the page opens with the field focused) and the version in About (0.1).
+- **An Intel build, checked under Rosetta on the M4.**
+  - *Layer.*
+    - `scripts/build-mesa.sh x86_64` cross-compiles Zink, EGL and libGL with a Meson cross file into `build/mesa/zink-x86_64/`, without KosmicKrisp (Metal 4, Apple silicon only) and so without LLVM or CLC.
+    - `ARCH=x86_64` builds GLFW, SDL3 and the conformance app into their own folders.
+    - `ARCH=x86_64 scripts/package-layer.sh` puts them with the universal MoltenVK into `build/vxgl-x86_64/`.
+  - *Results under Rosetta (`arch -x86_64`).*
+    - Conformance on C, core and compat: the same as arm64 (16 and 17 pass; only `geometry_shader` fails), including both float atomic scenes.
+    - 300 frames at 1080p: 0.88 ms a frame against 0.74 ms native. Apple GL under Rosetta: 0.54 ms.
+    - `ARCH=x86_64 scripts/test-glfw.sh --hold 3` and `test-sdl.sh`: stock (A) and vxgl-mvk (C) windows draw the right colours. Uncapped GLFW frames on C: 1.1–2.1 ms at 2560×1440.
+    - Logs are in `build/logs/rosetta/`, `build/logs/glfw/*-x86_64.log` and `build/logs/sdl/*-x86_64.log`.
+  - *App.*
+    - `GLLayer` no longer requires KosmicKrisp: it needs GLFW, SDL3, EGL and libGL, and each Vulkan driver is checked per backend. KosmicKrisp counts only in an arm64 process.
+    - Renderer settings say "Needs a Mac with Apple silicon" for B on Intel. New test `anIntelLayerHasNoKosmicKrisp` (158 in all).
+    - `build-app.sh` takes `VXL_ARCHS="arm64 x86_64"`: it builds both slices (copied out one by one, since SwiftPM uses one product folder) and joins them and the layers with `lipo`.
+    - `build-dmg.sh` makes the DMG universal once the Intel layer exists. `test-dmg.sh` checks both slices of every library and starts the x86_64 slice under Rosetta.
+    - Build 45 (`Voxelium-0.1-45.dmg`, universal, 22 MB against 14.6 MB for arm64 only) passes `test-dmg.sh`, including the new checks. `test-layer.sh` now also runs the Rosetta conformance (A and C) whenever the Intel layer is built; all runs pass.
+  - *Not checked.* Rosetta runs on the M4's GPU, so Intel GPUs and their MoltenVK limits aren't covered. No game was played under Rosetta: it needs x64 Java and a real launch by the user. No real Intel Mac was tested.
 

@@ -14,9 +14,10 @@ GLFW_V="3.5.1"
 GLFW_SHA256="5234f4f29473e9a06bc7847d8371858dd135d38466eeeaa652fdc9f8f9ff0c20"
 TARBALL="$WS/.cache/dl/glfw-$GLFW_V.tar.gz"
 SRC="$THIRD_PARTY/glfw/src"
-OUT="$BUILD/glfw"
-OBJ="$BUILD/glfw/obj"
 ARCH="${ARCH:-$(uname -m)}"
+# Another architecture (ARCH=x86_64 for Intel Macs) goes to its own folder.
+OUT="$BUILD/glfw"; [ "$ARCH" = "$(uname -m)" ] || OUT="$BUILD/glfw-$ARCH"
+OBJ="$OUT/obj"
 MIN_MACOS="14.0"
 
 # Fetch and check the release tarball.
@@ -66,8 +67,8 @@ done
   -framework Cocoa -framework IOKit -framework CoreFoundation \
   -framework QuartzCore -framework Metal
 
-mkdir -p "$BUILD/glfw/symbols"
-cp "$OUT/libglfw.dylib" "$BUILD/glfw/symbols/"
+mkdir -p "$OUT/symbols"
+cp "$OUT/libglfw.dylib" "$OUT/symbols/"
 /usr/bin/strip -x "$OUT/libglfw.dylib"
 /usr/bin/codesign --force --sign - "$OUT/libglfw.dylib" >/dev/null
 mkdir -p "$OUT/LICENSES"

@@ -33,6 +33,7 @@ bash scripts/vxl.sh launch 26.3
 - `build-glfw.sh` builds the patched GLFW 3.5.1 (`patches/glfw/`); `package-layer.sh` puts it and Mesa together in `build/vxgl/`, which `build-app.sh` copies into the app.
 - `build-sdl3.sh` builds the patched SDL 3.4.22 (`patches/sdl3/`) for 26.x; `package-layer.sh` adds it to the layer too.
 - `fetch-moltenvk.sh` downloads MoltenVK 1.4.2 (checked by SHA-256) for backend C; `package-layer.sh` adds it to the layer when present.
+- Intel: `build-mesa.sh x86_64` cross-compiles Zink and EGL (no KosmicKrisp) for x86_64; with it built, `build-dmg.sh` makes a universal app (`VXL_ARCHS` picks the architectures for `build-app.sh` too). `ARCH=x86_64` runs `test-glfw.sh` and `test-sdl.sh` on the Intel builds under Rosetta. `side-by-side.sh` remakes `docs/screenshots/`.
 - `test-glfw.sh` and `test-sdl.sh` open a window through the patched GLFW and SDL3: stock, on the layer, and on the layer over MoltenVK when it is packaged (`test-layer.sh` likewise runs the conformance test on backend C); `test-lwjgl.sh` does the same through Minecraft 1.21.11's LWJGL (GLFW) and 26.3's (SDL3) (needs a JDK for `javac`).
 - `watch-game.sh` logs a running Minecraft's memory (footprint, resident, GPU) every 30 s to `build/logs/memory/` and prints whether it still grows after the first 5 minutes. Start it, then press Play.
 - `vxl.sh launch <id> --backend zink-kosmickrisp` launches on the GL layer from the command line (`zink-moltenvk` for backend C).

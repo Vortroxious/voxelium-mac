@@ -140,14 +140,17 @@ struct RendererSettingsView: View {
     }
 
     private func summary(_ b: GLBackend) -> String {
-        if !available(b) { return "Not in this build of Voxelium." }
+        if !available(b) {
+            return b == .zinkKosmicKrisp && !GLLayer.processIsAppleSilicon
+                ? "Needs a Mac with Apple silicon (KosmicKrisp is Metal 4 on Apple GPUs)." : "Not in this build of Voxelium."
+        }
         return switch b {
         case .appleGL:
             "Built into macOS. Fast and stable, but no compute shaders, so some shader packs don't run."
         case .zinkKosmicKrisp:
             "OpenGL 4.6 with compute shaders, through Mesa Zink and KosmicKrisp on Metal. Experimental and slower for now."
         case .zinkMoltenVK:
-            "The same layer on MoltenVK instead of KosmicKrisp, for comparison (and for Intel Macs later). No geometry shaders."
+            "The same layer on MoltenVK instead of KosmicKrisp: the one for Intel Macs, and a comparison on Apple silicon. No geometry shaders."
         }
     }
 }
