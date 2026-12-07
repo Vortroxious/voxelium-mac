@@ -58,7 +58,7 @@ MinecraftLauncher/
 
 **Language:** Swift 6.4 and SwiftUI for macOS 14+. The VXGL layer needs macOS 26+ on Apple Silicon (KosmicKrisp requires Metal 4). C, Objective-C and C++ are used only in `Layer/`.
 
-**Reuse from Voxelium for iOS.** The code is copied from `/Users/raffasya/zalithios` at `218ba52`; the iOS repo itself is not touched. VoxeliumCore is already a SwiftPM library with no UIKit, tested on macOS.
+**Reuse from Voxelium for iOS.** The code is copied from the iOS repo (zalithios, github.com/Vortroxious/Voxelium-launcher) at `218ba52`; the iOS repo itself is not touched. VoxeliumCore is already a SwiftPM library with no UIKit, tested on macOS.
 
 | Area | Reused files | Change for macOS |
 |---|---|---|

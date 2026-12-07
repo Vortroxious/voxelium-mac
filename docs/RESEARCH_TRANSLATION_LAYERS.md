@@ -2,7 +2,7 @@
 
 Written 2026-12-03. It covers what exists, what each layer gives, what we can reuse, and the licences.
 
-"First-hand" means measured by Voxelium for iOS, the user's own launcher in `/Users/raffasya/zalithios`, on this Apple M4 (macOS 27) or an iPhone 15 Pro Max (iOS 27). Those results are in its `docs/COMPUTE_SHADERS_RESEARCH.md`, `docs/ENGINEERING_LOG.md`, `docs/PORTING_FEASIBILITY.md` and `docs/DEPENDENCY_INVENTORY.md`. Everything else is from the sources listed at the end.
+"First-hand" means measured by Voxelium for iOS, the user's own launcher (the iOS repo, zalithios), on this Apple M4 (macOS 27) or an iPhone 15 Pro Max (iOS 27). Those results are in its `docs/COMPUTE_SHADERS_RESEARCH.md`, `docs/ENGINEERING_LOG.md`, `docs/PORTING_FEASIBILITY.md` and `docs/DEPENDENCY_INVENTORY.md`. Everything else is from the sources listed at the end.
 
 ## Summary
 
