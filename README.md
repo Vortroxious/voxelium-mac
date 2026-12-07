@@ -1,18 +1,43 @@
-# Voxelium for Mac (working name)
+# Voxelium for Mac
 
-A Minecraft: Java Edition launcher for macOS (Apple Silicon first, Intel second). It has its own OpenGL layer, VXGL, so Iris and OptiFine shader packs can use OpenGL 4.3+ features (compute shaders, SSBOs) that Apple's OpenGL 4.1 lacks.
+A Minecraft: Java Edition launcher for macOS, with the look of [Voxelium for iOS](https://github.com/Vortroxious/Voxelium-launcher). It has its own OpenGL 4.6 layer, VXGL (Mesa Zink on Metal), so Iris shader packs that need compute shaders, SSBOs or image load/store can run on a Mac, where Apple's OpenGL stops at 4.1. **Experimental.**
 
-**Status:** M2 in progress. The launcher installs and launches vanilla Minecraft with the Voxelium for iOS design, on Apple's OpenGL 4.1 or, for versions up to 1.21.11, on the GL layer (OpenGL 4.6 through Zink on Metal; Settings → Renderer). Read [PLAN.md](PLAN.md) and [docs/RESEARCH_TRANSLATION_LAYERS.md](docs/RESEARCH_TRANSLATION_LAYERS.md). The living docs are [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) and [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
+![Voxelium for Mac (left) next to Voxelium for iOS (right)](docs/screenshots/side-by-side-1-play.jpg)
 
-This folder is an APFS disk image on the SanDisk drive. To mount it:
+## Download
 
-```bash
-diskutil image attach --mountPoint /Volumes/SanDisk/MinecraftLauncher /Volumes/SanDisk/MinecraftLauncher.sparsebundle
-```
+Get the DMG from the [latest release](https://github.com/Vortroxious/voxelium-mac/releases/latest). It's one universal app for Apple silicon and Intel Macs, and needs macOS 14 or later.
 
-## Building and running
+The app is signed ad hoc and not notarized yet, so macOS blocks it the first time:
 
-Every build output, cache and game file stays inside this folder. Always run the scripts with bash:
+1. Open the DMG and drag **Voxelium** to Applications.
+2. Open Voxelium. macOS says it can't check it for malicious software.
+3. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Voxelium.
+
+Your games, Java runtimes and settings go in `~/Library/Application Support/Voxelium for Mac`, and your sign-in in your Mac's Keychain.
+
+## What it does
+
+- **Microsoft sign-in.** The account must own Minecraft: Java Edition. There are no offline accounts.
+- **Installs** releases and snapshots with Vanilla, Fabric, Quilt, Forge or NeoForge, and downloads the Java each version needs.
+- **Mods, resource packs, shader packs and worlds** for each version. You can find them on Modrinth, or on CurseForge with your own API key. Modpacks install too.
+- **Three renderers** (Settings → Renderer, or per version):
+  - **Apple OpenGL 4.1**, the default.
+  - **OpenGL 4.6 on KosmicKrisp**: Apple silicon and macOS 26 or later.
+  - **OpenGL 4.6 on MoltenVK**: the one for Intel Macs; it has no geometry shaders.
+- **Per-version Java arguments**, logs and a crash viewer, accent colours, and animations that follow Reduce Motion.
+
+Which shader packs run on which renderer is in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). What doesn't work yet, and why, is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md). Among those:
+- A shader pack loads slower the first time on the GL layer.
+- Photon can't run on Apple GPUs.
+- Minecraft 1.12.2 and older use Apple OpenGL only.
+- Intel Macs have only been checked under Rosetta.
+
+The plan and its milestones are in [PLAN.md](PLAN.md), the research behind the layer in [docs/RESEARCH_TRANSLATION_LAYERS.md](docs/RESEARCH_TRANSLATION_LAYERS.md), and the day-by-day record in [docs/ENGINEERING_LOG.md](docs/ENGINEERING_LOG.md).
+
+## Building from source
+
+You need Xcode (Swift 6) on macOS 14 or later. `build-mesa.sh` fetches its own build tools (LLVM, Meson and others) into `tools/`; `build-sdl3.sh` expects CMake 4.4.4's `CMake.app` copied into `tools/cmake/`. Every build output, cache and game file stays inside the project folder; the author keeps it on an APFS disk image (`diskutil image attach --mountPoint <folder> <image>.sparsebundle`), but any folder works. Always run the scripts with bash:
 
 ```bash
 bash scripts/swift.sh test
